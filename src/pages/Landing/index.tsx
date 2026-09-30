@@ -524,8 +524,6 @@ export default function LandingPage() {
     springConfig,
   );
 
-
-
   const t =
     TRANSLATIONS[language as keyof typeof TRANSLATIONS] || TRANSLATIONS.en;
 
@@ -669,7 +667,7 @@ export default function LandingPage() {
                 IT
               </span>
             </div>
-            <span className="text-xl font-black text-foreground tracking-tight group-hover:text-primary transition-colors duration-300">
+            <span className="text-md font-black text-foreground tracking-tight group-hover:text-primary transition-colors duration-300">
               IT Helpdesk
             </span>
           </motion.div>

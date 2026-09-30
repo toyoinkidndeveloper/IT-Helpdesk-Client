@@ -5,42 +5,41 @@ import {
   Navigate,
 } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { ReactNode } from "react";
+import { ReactNode, lazy, Suspense } from "react";
 
-import Login from "@/pages/Login/Login";
-import MagicLink from "@/pages/Auth/MagicLink";
-import Dashboard from "@/pages/Dashboard/DashboardLayout";
-import Users from "@/pages/Users";
-import CreateUser from "@/pages/Users/pages/create";
-import UpdateUser from "@/pages/Users/pages/update";
-import DetailUser from "@/pages/Users/pages/detail";
+const Login = lazy(() => import("@/pages/Login/Login"));
+const MagicLink = lazy(() => import("@/pages/Auth/MagicLink"));
+const Dashboard = lazy(() => import("@/pages/Dashboard/DashboardLayout"));
+const Users = lazy(() => import("@/pages/Users"));
+const CreateUser = lazy(() => import("@/pages/Users/pages/create"));
+const UpdateUser = lazy(() => import("@/pages/Users/pages/update"));
+const DetailUser = lazy(() => import("@/pages/Users/pages/detail"));
 
-import Roles from "@/pages/Roles";
-import CreateRole from "@/pages/Roles/pages/create";
-import UpdateRole from "@/pages/Roles/pages/update";
-import DetailRole from "@/pages/Roles/pages/detail";
+const Roles = lazy(() => import("@/pages/Roles"));
+const CreateRole = lazy(() => import("@/pages/Roles/pages/create"));
+const UpdateRole = lazy(() => import("@/pages/Roles/pages/update"));
+const DetailRole = lazy(() => import("@/pages/Roles/pages/detail"));
 
-import Departments from "@/pages/Departments";
-import CreateDepartment from "@/pages/Departments/pages/create";
-import UpdateDepartment from "@/pages/Departments/pages/update";
-import DetailDepartment from "@/pages/Departments/pages/detail";
-import TicketCategories from "@/pages/TicketCategories";
-import CreateTicketCategory from "@/pages/TicketCategories/create";
-import UpdateTicketCategory from "@/pages/TicketCategories/update";
-import Tickets from "@/pages/Tickets";
-import TicketDetail from "@/pages/Tickets/detail";
-import PortalHome from "@/pages/Portal/Home";
-import PortalTickets from "@/pages/Portal/MyTickets";
-import PortalCreateTicket from "@/pages/Portal/CreateTicket";
-import PortalTicketDetail from "@/pages/Portal/TicketDetail";
-import NotFound from "@/pages/NotFound";
-import Landing from "@/pages/Landing";
+const Departments = lazy(() => import("@/pages/Departments"));
+const CreateDepartment = lazy(() => import("@/pages/Departments/pages/create"));
+const UpdateDepartment = lazy(() => import("@/pages/Departments/pages/update"));
+const DetailDepartment = lazy(() => import("@/pages/Departments/pages/detail"));
+const TicketCategories = lazy(() => import("@/pages/TicketCategories"));
+const CreateTicketCategory = lazy(() => import("@/pages/TicketCategories/create"));
+const UpdateTicketCategory = lazy(() => import("@/pages/TicketCategories/update"));
+const Tickets = lazy(() => import("@/pages/Tickets"));
+const TicketDetail = lazy(() => import("@/pages/Tickets/detail"));
+const PortalHome = lazy(() => import("@/pages/Portal/Home"));
+const PortalTickets = lazy(() => import("@/pages/Portal/MyTickets"));
+const PortalCreateTicket = lazy(() => import("@/pages/Portal/CreateTicket"));
+const PortalTicketDetail = lazy(() => import("@/pages/Portal/TicketDetail"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const Landing = lazy(() => import("@/pages/Landing"));
+const RoleSelection = lazy(() => import("@/pages/RoleSelection"));
 
 import type { AuthUser } from "@/store/authUser/types";
 
 import LoadingOverlay from "@/components/common/LoadingOverlay";
-
-import RoleSelection from "@/pages/RoleSelection";
 
 // Redux state type
 interface RootState {
@@ -84,70 +83,78 @@ const PublicRoute = ({ children }: { children: ReactNode }) => {
   return <>{children}</>;
 };
 
+const FallbackLoader = () => (
+  <div className="flex items-center justify-center min-h-screen">
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+  </div>
+);
+
 function App() {
   return (
     <Router>
       <LoadingOverlay />
-      <Routes>
-        {/* Public Routes */}
-        <Route
-          path="/login"
-          element={
-            <PublicRoute>
-              <Login />
-            </PublicRoute>
-          }
-        />
+      <Suspense fallback={<FallbackLoader />}>
+        <Routes>
+          {/* Public Routes */}
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
 
-        {/* Magic Link Auto-Login - Public */}
-        <Route path="/auth/magic/:token" element={<MagicLink />} />
+          {/* Magic Link Auto-Login - Public */}
+          <Route path="/auth/magic/:token" element={<MagicLink />} />
 
-        {/* Landing Page */}
-        <Route
-          path="/"
-          element={
-            <PublicRoute>
-              <Landing />
-            </PublicRoute>
-          }
-        />
+          {/* Landing Page */}
+          <Route
+            path="/"
+            element={
+              <PublicRoute>
+                <Landing />
+              </PublicRoute>
+            }
+          />
 
-        {/* Super Admin Role Selection */}
-        <Route path="/role-selection" element={<ProtectedRoute><RoleSelection /></ProtectedRoute>} />
+          {/* Super Admin Role Selection */}
+          <Route path="/role-selection" element={<ProtectedRoute><RoleSelection /></ProtectedRoute>} />
 
-        {/* Admin Routes (CMS) */}
-        <Route path="/dashboard" element={<AdminRoute><Dashboard /></AdminRoute>} />
-        <Route path="/users" element={<AdminRoute><Users /></AdminRoute>} />
-        <Route path="/users/create" element={<AdminRoute><CreateUser /></AdminRoute>} />
-        <Route path="/users/update/:id" element={<AdminRoute><UpdateUser /></AdminRoute>} />
-        <Route path="/users/detail/:id" element={<AdminRoute><DetailUser /></AdminRoute>} />
+          {/* Admin Routes (CMS) */}
+          <Route path="/dashboard" element={<AdminRoute><Dashboard /></AdminRoute>} />
+          <Route path="/users" element={<AdminRoute><Users /></AdminRoute>} />
+          <Route path="/users/create" element={<AdminRoute><CreateUser /></AdminRoute>} />
+          <Route path="/users/update/:id" element={<AdminRoute><UpdateUser /></AdminRoute>} />
+          <Route path="/users/detail/:id" element={<AdminRoute><DetailUser /></AdminRoute>} />
 
-        <Route path="/roles" element={<AdminRoute><Roles /></AdminRoute>} />
-        <Route path="/roles/create" element={<AdminRoute><CreateRole /></AdminRoute>} />
-        <Route path="/roles/update/:id" element={<AdminRoute><UpdateRole /></AdminRoute>} />
-        <Route path="/roles/detail/:id" element={<AdminRoute><DetailRole /></AdminRoute>} />
+          <Route path="/roles" element={<AdminRoute><Roles /></AdminRoute>} />
+          <Route path="/roles/create" element={<AdminRoute><CreateRole /></AdminRoute>} />
+          <Route path="/roles/update/:id" element={<AdminRoute><UpdateRole /></AdminRoute>} />
+          <Route path="/roles/detail/:id" element={<AdminRoute><DetailRole /></AdminRoute>} />
 
-        <Route path="/departments" element={<AdminRoute><Departments /></AdminRoute>} />
-        <Route path="/departments/create" element={<AdminRoute><CreateDepartment /></AdminRoute>} />
-        <Route path="/departments/update/:id" element={<AdminRoute><UpdateDepartment /></AdminRoute>} />
-        <Route path="/departments/detail/:id" element={<AdminRoute><DetailDepartment /></AdminRoute>} />
-        
-        <Route path="/ticket-categories" element={<AdminRoute><TicketCategories /></AdminRoute>} />
-        <Route path="/ticket-categories/create" element={<AdminRoute><CreateTicketCategory /></AdminRoute>} />
-        <Route path="/ticket-categories/update/:id" element={<AdminRoute><UpdateTicketCategory /></AdminRoute>} />
-        
-        <Route path="/tickets" element={<AdminRoute><Tickets /></AdminRoute>} />
-        <Route path="/tickets/detail/:id" element={<AdminRoute><TicketDetail /></AdminRoute>} />
+          <Route path="/departments" element={<AdminRoute><Departments /></AdminRoute>} />
+          <Route path="/departments/create" element={<AdminRoute><CreateDepartment /></AdminRoute>} />
+          <Route path="/departments/update/:id" element={<AdminRoute><UpdateDepartment /></AdminRoute>} />
+          <Route path="/departments/detail/:id" element={<AdminRoute><DetailDepartment /></AdminRoute>} />
+          
+          <Route path="/ticket-categories" element={<AdminRoute><TicketCategories /></AdminRoute>} />
+          <Route path="/ticket-categories/create" element={<AdminRoute><CreateTicketCategory /></AdminRoute>} />
+          <Route path="/ticket-categories/update/:id" element={<AdminRoute><UpdateTicketCategory /></AdminRoute>} />
+          
+          <Route path="/tickets" element={<AdminRoute><Tickets /></AdminRoute>} />
+          <Route path="/tickets/detail/:id" element={<AdminRoute><TicketDetail /></AdminRoute>} />
 
-        {/* User Portal Routes */}
-        <Route path="/portal" element={<ProtectedRoute><PortalHome /></ProtectedRoute>} />
-        <Route path="/portal/tickets" element={<ProtectedRoute><PortalTickets /></ProtectedRoute>} />
-        <Route path="/portal/tickets/new" element={<ProtectedRoute><PortalCreateTicket /></ProtectedRoute>} />
-        <Route path="/portal/tickets/:id" element={<ProtectedRoute><PortalTicketDetail /></ProtectedRoute>} />
+          {/* User Portal Routes */}
+          <Route path="/portal" element={<ProtectedRoute><PortalHome /></ProtectedRoute>} />
+          <Route path="/portal/tickets" element={<ProtectedRoute><PortalTickets /></ProtectedRoute>} />
+          <Route path="/portal/tickets/new" element={<ProtectedRoute><PortalCreateTicket /></ProtectedRoute>} />
+          <Route path="/portal/tickets/:id" element={<ProtectedRoute><PortalTicketDetail /></ProtectedRoute>} />
 
-        {/* Not Found */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+          {/* Not Found */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </Router>
   );
 }

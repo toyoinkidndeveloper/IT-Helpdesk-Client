@@ -33,6 +33,11 @@ function authUserReducer(
         return state;
     }
   }
+
+  if (action.type === "CLEAR_AUTH_ERROR") {
+    return { ...state, error: null };
+  }
+
   return state;
 }
 

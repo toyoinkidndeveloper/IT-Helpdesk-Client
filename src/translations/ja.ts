@@ -1,8 +1,11 @@
 const ja = {
-  // ── Sidebar ──────────────────────────────────────────────
+  // Sidebar
   sidebar: {
     application: "アプリケーション",
     dashboard: "ダッシュボード",
+    tickets: "チケット",
+    masterData: "マスターデータ",
+    ticketCategories: "チケットカテゴリー",
     documents: "ドキュメント",
     masterDocuments: "マスタードキュメント",
     sharedDocuments: "共有ドキュメント",
@@ -19,28 +22,42 @@ const ja = {
     references: "参考文献",
   },
 
-  // ── Header / Layout ─────────────────────────────────────
+  // Header / Layout
   layout: {
     copyright: "著作権 © {year} PT. Toyo Ink Indonesia.",
     allRightsReserved: "無断転載を禁じます。",
+    incomingTickets: "受信チケット",
+    newBadge: "{count} 件の新規",
+    markAsRead: "既読にする",
+    noIncomingTickets: "新しいチケットはまだありません。",
+    viewAllTickets: "すべてのチケット一覧を表示",
+    byRequester: "作成者:",
+    portal: {
+      welcome: "今日はどのようなお手伝いをしましょうか?",
+      subtitle:
+        "ITヘルプデスクポータルへようこそ。以下のオプションから新しいサポートリクエストを作成するか、既存のチケットを追跡してください。",
+      submitRequest: "リクエストを送信",
+      trackTickets: "チケットの追跡",
+      createTicket: "新しいチケットを作成",
+      viewTickets: "マイチケットを表示",
+    },
   },
 
-  // ── Profile ──────────────────────────────────────────────
+  // Profile
   profile: {
     profile: "プロフィール",
-    logOut: "ログアウト",
     logout: "ログアウト",
-    logoutConfirm: "ログアウトしてもよろしいですか？",
+    logoutConfirm: "ログアウトしてもよろしいですか?",
     cancel: "キャンセル",
     changePassword: "パスワード変更",
     name: "名前",
     username: "ユーザー名",
     email: "メールアドレス",
     role: "役割",
-    department: "部署"
+    department: "部署",
   },
 
-  // ── Notifications ────────────────────────────────────────
+  // Notifications
   notifications: {
     title: "通知",
     unread: "{count} 未読",
@@ -51,7 +68,7 @@ const ja = {
     document: "ドキュメント",
   },
 
-  // ── Login ────────────────────────────────────────────────
+  // Login
   login: {
     title: "IT Helpdesk",
     subtitle: "ログイン情報を入力してください",
@@ -63,14 +80,14 @@ const ja = {
     loggingIn: "読み込み中...",
   },
 
-  // ── Dashboard ────────────────────────────────────────────
+  // Dashboard
   dashboard: {
     title: "ダッシュボード",
     monitoring: "ダッシュボード監視",
     liveDescription: "ライブシステム監視と分析。",
     filterBy: "フィルター:",
     allDepartments: "すべての部署",
-    synchronizing: "アーキテクチャデータを同期中...",
+    synchronizing: "データを同期中...",
     totalDocuments: "総ドキュメント数",
     approved: "承認済み",
     pendingApproval: "承認待ち",
@@ -81,10 +98,11 @@ const ja = {
     totalDocument: "総ドキュメント",
   },
 
-  // ── Document Control / List ──────────────────────────────
+  // Document Control / List
   documentControl: {
     title: "ドキュメント管理",
-    description: "一元化された安全なリポジトリで、すべての品質保証ドキュメントを管理、追跡、整理します。",
+    description:
+      "一元化された安全なリポジトリで、すべての品質保証ドキュメントを管理、追跡、整理します。",
     registerNew: "新規ドキュメント登録",
     categories: "カテゴリー",
     filterByType: "ドキュメントタイプでフィルター",
@@ -106,7 +124,7 @@ const ja = {
     externalDesc: "サードパーティのドキュメント",
   },
 
-  // ── Document Detail ──────────────────────────────────────
+  // Document Detail
   documentDetail: {
     documentNumber: "ドキュメント番号",
     detailInformation: "詳細情報",
@@ -138,11 +156,13 @@ const ja = {
     fullScreen: "全画面表示",
     openInNewTab: "新しいタブで開く",
     loadingPreview: "プレビューを読み込んでいます...",
-    failedToLoad: "プレビューの読み込みに失敗しました。ドキュメントをダウンロードしてください。",
+    failedToLoad:
+      "プレビューの読み込みに失敗しました。ドキュメントをダウンロードしてください。",
     failedPdf: "PDFの読み込みに失敗しました。",
     noPreview: "プレビューは利用できません",
     close: "閉じる",
-    browserNotSupported: "お使いのブラウザはPDFプレビューをサポートしていません。上の「新しいタブで開く」ボタンを使用するか、ドキュメントをダウンロードしてください。",
+    browserNotSupported:
+      "お使いのブラウザはPDFプレビューをサポートしていません。上の「新しいタブで開く」ボタンを使用するか、ドキュメントをダウンロードしてください。",
     approvalWorkflow: "承認ワークフロー",
     checkedByQA: "QAリーダー確認済み",
     referenceApprove: "参照の承認",
@@ -151,17 +171,18 @@ const ja = {
     comments: "コメント:",
     created: "作成済み:",
     processed: "処理済み:",
-    printDisabled: "マスタープレビューでの印刷は無効になっています。印刷の承認がある場合は、「印刷プレビュー」タブを使用してください。",
+    printDisabled:
+      "マスタープレビューでの印刷は無効になっています。印刷の承認がある場合は、「印刷プレビュー」タブを使用してください。",
   },
 
-  // ── Language Switcher ────────────────────────────────────
+  // Language Switcher
   language: {
     english: "English",
     indonesian: "Bahasa Indonesia",
     switchLanguage: "言語を切り替える",
   },
 
-  // ── Document List ────────────────────────────────────────
+  // Document List
   documentList: {
     title: "ドキュメント一覧",
     subtitle: "すべてのドキュメントのリスト",
@@ -184,10 +205,11 @@ const ja = {
       approvalProgress: "承認の進捗",
       documentType: "ドキュメントタイプ",
       published: "公開済み",
-      action: "アクション"
+      action: "アクション",
     },
     noDocuments: "ドキュメントが見つかりません",
-    noDocumentsDesc: "条件に一致するドキュメントが見つかりませんでした。検索条件やフィルターを調整してください。",
+    noDocumentsDesc:
+      "条件に一致するドキュメントが見つかりませんでした。検索条件やフィルターを調整してください。",
     progress: "進捗",
     publishedState: "公開済み",
     unpublishedState: "未公開",
@@ -196,14 +218,16 @@ const ja = {
     reviseDocument: "ドキュメントを改訂",
     deleteDocument: "ドキュメントを削除",
     deleteTitle: "ドキュメントを削除",
-    deleteConfirm: "このドキュメントを削除してもよろしいですか？",
-    deleteApprovedDesc: "このドキュメントは承認済みまたは過去に承認されているため、削除リクエストはQAに送信されて承認されます。",
+    deleteConfirm: "このドキュメントを削除してもよろしいですか?",
+    deleteApprovedDesc:
+      "このドキュメントは承認済みまたは過去に承認されているため、削除リクエストはQAに送信されて承認されます。",
     deleteUndoneDesc: "この操作は取り消せません。",
     reasonForDeletion: "削除の理由",
     reasonPlaceholder: "削除の理由を入力してください...",
     requestDeletion: "削除をリクエスト",
     bulkPrintTitle: "一括印刷リクエスト",
-    bulkPrintDesc: "選択した{count}件のドキュメントの印刷をリクエストします。これにより、印刷リクエストがQAに送信され承認されます。",
+    bulkPrintDesc:
+      "選択した {count} 件のドキュメントの印刷をリクエストします。これにより、印刷リクエストがQAに送信され承認されます。",
     reasonForPrint: "印刷リクエストの理由",
     reasonPrintPlaceholder: "印刷リクエストの理由を入力してください...",
     numberOfCopies: "部数",
@@ -216,11 +240,12 @@ const ja = {
     currentProgressFor: "現在の進捗:",
   },
 
-  // ── View Index Dialog ────────────────────────────────────
+  // View Index Dialog
   viewIndex: {
     viewIndexLabel: "インデックスを表示",
     dialogTitle: "ドキュメントインデックスを表示",
-    dialogDesc: "表示したいインデックスのタイプとドキュメントカテゴリーを選択してください。",
+    dialogDesc:
+      "表示したいインデックスのタイプとドキュメントカテゴリーを選択してください。",
     indexType: "インデックスのタイプ",
     masterIndex: "マスターインデックス",
     formIndex: "フォームインデックス",
@@ -230,10 +255,10 @@ const ja = {
     external: "外部",
     externalDesc: "外部ソースドキュメント",
     department: "部署",
-    viewSelectedIndex: "選択したインデックスを表示"
+    viewSelectedIndex: "選択したインデックスを表示",
   },
 
-  // ── Create Document ──────────────────────────────────────
+  // Create Document
   createDocument: {
     title: "ドキュメントの作成",
     backToDocuments: "ドキュメントに戻る",
@@ -253,10 +278,11 @@ const ja = {
       workInstruction: "作業手順書ドキュメント",
       procedure: "手順ドキュメント",
       manualCompany: "会社マニュアルドキュメント",
-      manualHalal: "ハラールマニュアルドキュメント"
+      manualHalal: "ハラールマニュアルドキュメント",
     },
     proposalObjective: "提案の目的",
-    proposalPlaceholder: "ドキュメントを確立する理由（例：監査の指摘事項など）",
+    proposalPlaceholder:
+      "ドキュメントを確立する理由 (例: 監査の指摘事項など)",
     destinationDocument: "宛先ドキュメント",
     destinationPlaceholder: "宛先を選択",
     documentFormat: "ドキュメント形式",
@@ -264,60 +290,65 @@ const ja = {
     formats: {
       digital: "デジタルドキュメント",
       hard: "ハードドキュメント",
-      both: "デジタル & ハードドキュメント"
+      both: "デジタル & ハードドキュメント",
     },
     retentionPeriod: "保存期間",
     digitalRetentionPeriod: "デジタル保存期間",
-    retentionPlaceholder: "例：5ヶ月 / 5年 / 無期限",
+    retentionPlaceholder: "例: 5ヶ月 / 5年 / 無期限",
     hardRetentionPeriod: "ハードコピー保存期間",
-    hardRetentionPlaceholder: "例：1年、6ヶ月...",
+    hardRetentionPlaceholder: "例: 1年、6ヶ月...",
     storageLocation: "保管場所",
     digitalStorageLocation: "デジタル保管場所",
     storagePlaceholder: "保管場所を入力",
     hardStorageLocation: "ハードコピー保管場所",
     hardStoragePlaceholder: "ハードコピー保管場所を入力",
-    remark: "備考（任意）",
+    remark: "備考 (任意)",
     remarkPlaceholder: "追加の備考を入力",
     publishingInstitution: "発行機関",
     publishingPlaceholder: "発行機関を入力",
     dateOfIssue: "発行日",
-    expiredDate: "有効期限（ある場合）",
+    expiredDate: "有効期限 (ある場合)",
     documentStorage: "ドキュメントの保管",
-    documentStoragePlaceholder: "ドキュメントの保管場所を入力（例：ラックA、棚1）",
+    documentStoragePlaceholder:
+      "ドキュメントの保管場所を入力 (例: ラックA、棚1)",
     documentReferences: "関連ドキュメント",
-    minTwoRefs: "（最低2つの参照が必要）",
-    minOneRef: "（最低1つの参照が必要）",
-    optional: "（任意）",
-    referencesDesc: "該当する関連ドキュメントを選択してください。割り当てられたチェッカーに確認の通知が送信されます。",
+    minTwoRefs: "(最低2つの参照が必要)",
+    minOneRef: "(最低1つの参照が必要)",
+    optional: "(任意)",
+    referencesDesc:
+      "該当する関連ドキュメントを選択してください。割り当てられたチェッカーに確認の通知が送信されます。",
     loadingReferences: "参照を読み込んでいます...",
     noReferences: "利用可能な参照がありません。設定で参照を追加できます。",
     checker: "チェッカー:",
     ikTemplate: "作業手順書テンプレート",
-    ikTemplateDesc: "リッチテキストフィールドに入力して、ファイルアップロードなしで安全に作業手順書ドキュメントを生成します。",
-    documentFile: "ドキュメントファイル（PDF形式のソフトファイルをアップロード）",
-    masterFile: "マスタードキュメントファイル（ExcelまたはWord形式のソフトファイルをアップロード）",
+    ikTemplateDesc:
+      "リッチテキストフィールドに入力して、ファイルアップロードなしで安全に作業手順書ドキュメントを生成します。",
+    documentFile: "ドキュメントファイル (PDF形式のソフトファイルをアップロード)",
+    masterFile:
+      "マスタードキュメントファイル (ExcelまたはWord形式のソフトファイルをアップロード)",
     selectedFile: "選択済み:",
     uploading: "アップロード中...",
-    uploadBtn: "ドキュメントをアップロード"
+    uploadBtn: "ドキュメントをアップロード",
   },
 
-  // ── Update Document ──────────────────────────────────────
+  // Update Document
   updateDocument: {
     title: "ドキュメントを更新",
     update: "更新",
     updateDesc: "ドキュメント情報を更新します。",
-    isInternalDocument: "内部ドキュメントですか？",
+    isInternalDocument: "内部ドキュメントですか?",
     yes: "はい",
     no: "いいえ",
-    documentFileOptional: "ドキュメントファイル（任意）",
-    masterFileOptional: "マスタードキュメントファイル（任意）",
+    documentFileOptional: "ドキュメントファイル (任意)",
+    masterFileOptional: "マスタードキュメントファイル (任意)",
     updating: "更新中...",
     updateBtn: "ドキュメントを更新",
     loadingTemplate: "テンプレートを読み込んでいます...",
-    editTemplateDesc: "以下の作業手順書テンプレートを編集します。PDFおよびExcelのマスタードキュメントは自動的に再生成されます。"
+    editTemplateDesc:
+      "以下の作業手順書テンプレートを編集します。PDFおよびExcelのマスタードキュメントは自動的に再生成されます。",
   },
 
-  // ── Master Index ─────────────────────────────────────────
+  // Master Index
   masterIndex: {
     title: "マスタードキュメントインデックス",
     formTitle: "フォームレコードインデックス",
@@ -335,10 +366,10 @@ const ja = {
     dateEffective: "発効日",
     revisionStatus: "改訂ステータス",
     page: "ページ",
-    of: "/"
+    of: "/",
   },
 
-  // ── Approvals ────────────────────────────────────────────
+  // Approvals
   approvals: {
     management: "承認管理",
     approveAllPending: "保留中をすべて承認 ({count})",
@@ -351,7 +382,7 @@ const ja = {
       document: "ドキュメント",
       print: "印刷",
       deletion: "削除",
-      reference: "参照"
+      reference: "参照",
     },
     columns: {
       type: "タイプ",
@@ -364,7 +395,7 @@ const ja = {
       approveDate: "承認日",
       category: "カテゴリー",
       department: "部署名",
-      actions: "アクション"
+      actions: "アクション",
     },
     noApprovalsFound: "承認が見つかりません",
     noApprovalsDesc: "現在、条件に一致する承認リクエストはありません。",
@@ -377,7 +408,7 @@ const ja = {
       delete: "削除",
       reference: "参照",
       refRev: "参照改訂",
-      rev: "改訂"
+      rev: "改訂",
     },
     export: {
       title: "エクスポート承認",
@@ -395,11 +426,11 @@ const ja = {
       lev3Approve: "レベル3承認",
       startDate: "開始日",
       endDate: "終了日",
-      button: "Excelエクスポート"
-    }
+      button: "Excelエクスポート",
+    },
   },
 
-  // ── Print History ─────────────────────────────────────────
+  // Print History
   printHistory: {
     description: "システム内のすべての印刷リクエスト履歴を表示",
     columns: {
@@ -413,7 +444,7 @@ const ja = {
       status: "ステータス",
       dateRequested: "申請日",
       copies: "部数",
-      action: "アクション"
+      action: "アクション",
     },
     status: {
       pending: "保留中",
@@ -421,7 +452,7 @@ const ja = {
       rejected: "却下",
       printed: "印刷済み",
       ready: "準備完了",
-      completed: "受け取り済み"
+      completed: "受け取り済み",
     },
     internalPti: "内部 PTI",
     externalPti: "外部 PTI",
@@ -431,12 +462,12 @@ const ja = {
     printControlled: "管理対象の印刷",
     printUncontrolled: "非管理対象の印刷",
     markReady: "準備完了にする",
-    recordPickup: "受け取りを記録"
+    recordPickup: "受け取りを記録",
   },
 
-  // ── Obsolete Documents ───────────────────────────────────
+  // Obsolete Documents
   obsolete: {
-    description: "廃止されたドキュメントのリスト（読み取り専用）",
+    description: "廃止されたドキュメントのリスト (読み取り専用)",
     columns: {
       name: "名前",
       documentCode: "ドキュメントコード",
@@ -445,14 +476,14 @@ const ja = {
       deleteReason: "削除の理由",
       department: "部署",
       releaseDate: "公開日",
-      action: "アクション"
+      action: "アクション",
     },
     viewDocument: "ドキュメントを表示",
     downloadDocument: "ドキュメントをダウンロード",
-    downloadMasterDocument: "マスタードキュメントをダウンロード"
+    downloadMasterDocument: "マスタードキュメントをダウンロード",
   },
 
-  // ── Users ────────────────────────────────────────────────
+  // Users
   users: {
     description: "システム内のすべてのユーザーのリスト",
     addUser: "ユーザーを追加",
@@ -464,23 +495,23 @@ const ja = {
       position: "役職",
       email: "メールアドレス",
       role: "役割",
-      actions: "アクション"
+      actions: "アクション",
     },
     actions: {
       view: "ユーザーを表示",
       update: "ユーザーを更新",
       changePassword: "パスワード変更",
-      delete: "ユーザーを削除"
+      delete: "ユーザーを削除",
     },
     deleteConfirm: {
       title: "ユーザーを削除",
-      description: "このユーザーを削除してもよろしいですか？",
+      description: "このユーザーを削除してもよろしいですか?",
       yes: "削除",
-      no: "キャンセル"
-    }
+      no: "キャンセル",
+    },
   },
 
-  // ── Roles ────────────────────────────────────────────────
+  // Roles
   roles: {
     management: "役割管理",
     addRole: "役割を追加",
@@ -493,23 +524,25 @@ const ja = {
       description: "説明",
       permissions: "権限",
       users: "ユーザー",
-      actions: "アクション"
+      actions: "アクション",
     },
     actions: {
       view: "役割を表示",
       edit: "役割を編集",
-      delete: "役割を削除"
+      delete: "役割を削除",
     },
     deleteConfirm: {
       title: "役割を削除",
-      description: "この役割を削除してもよろしいですか？この操作は取り消せません。",
+      description:
+        "この役割を削除してもよろしいですか? この操作は取り消せません。",
       yes: "削除",
-      no: "キャンセル"
-    }
+      no: "キャンセル",
+    },
   },
 
-  // ── Departments ──────────────────────────────────────────
+  // Departments
   departments: {
+    management: "部署管理",
     description: "システム内のすべての部署のリスト",
     addDepartment: "部署を追加",
     loading: "部署を読み込んでいます...",
@@ -521,26 +554,75 @@ const ja = {
       description: "説明",
       usersCount: "ユーザー数",
       status: "ステータス",
-      actions: "アクション"
+      actions: "アクション",
     },
     status: {
       active: "アクティブ",
-      draft: "下書き"
+      draft: "下書き",
     },
     actions: {
       view: "部署を表示",
       update: "部署を更新",
-      delete: "部署を削除"
+      delete: "部署を削除",
     },
     deleteConfirm: {
       title: "削除の確認",
-      description: "この部署を削除してもよろしいですか？この操作により部署が削除され、元に戻すことはできません。",
+      description:
+        "この部署を削除してもよろしいですか? この操作により部署が削除され、元に戻すことはできません。",
       yes: "削除",
-      no: "キャンセル"
-    }
+      no: "キャンセル",
+    },
   },
 
-  // ── References ───────────────────────────────────────────
+  // Ticket Categories
+  ticketCategories: {
+    title: "チケットカテゴリー",
+    description: "システム内のすべてのチケットカテゴリーとサブカテゴリー一覧",
+    addCategory: "カテゴリー追加",
+    createTitle: "カテゴリー作成",
+    createHeading: "新規チケットカテゴリー追加",
+    updateTitle: "カテゴリー更新",
+    updateHeading: "チケットカテゴリー更新",
+    categoryName: "カテゴリー名",
+    categoryNamePlaceholder: "例: Hardware",
+    descriptionLabel: "説明（任意）",
+    descriptionPlaceholder: "カテゴリーの説明",
+    subCategoriesTitle: "サブカテゴリー",
+    subCategoriesDesc: "入れ子のサブカテゴリーを動的に管理します",
+    addSubCategory: "サブカテゴリー追加",
+    addSubCategoryLevel: "サブカテゴリー追加 (レベル {level})",
+    subCategoryName: "サブカテゴリー名",
+    subCategoryNamePlaceholder: "例: Printer / Monitor",
+    noSubCategories:
+      "サブカテゴリーはまだ追加されていません。上のボタンをクリックして階層を作成してください。",
+    loading: "チケットカテゴリーを読み込み中...",
+    noCategories: "チケットカテゴリーが見つかりません。",
+    saveCategory: "カテゴリーを保存",
+    updateCategory: "カテゴリーを更新",
+    saving: "保存中...",
+    createdSuccess: "カテゴリーを作成しました",
+    updatedSuccess: "カテゴリーを更新しました",
+    deletedSuccess: "チケットカテゴリーを削除しました",
+    loadFailed: "カテゴリーデータの読み込みに失敗しました",
+    loadListFailed:
+      "データベースサーバーからチケットカテゴリーを取得できませんでした",
+    deleteFailed: "チケットカテゴリーの削除に失敗しました",
+    columns: {
+      no: "番号",
+      name: "カテゴリー名",
+      description: "説明",
+      subCategories: "サブカテゴリー",
+      actions: "アクション",
+    },
+    deleteConfirm: {
+      title: "カテゴリー削除",
+      description: "このチケットカテゴリーを削除してもよろしいですか？",
+      yes: "削除",
+      no: "キャンセル",
+    },
+  },
+
+  // References
   references: {
     management: "ドキュメント参照管理",
     addReference: "参照を追加",
@@ -556,28 +638,31 @@ const ja = {
       checker: "チェッカー",
       status: "ステータス",
       documents: "ドキュメント",
-      actions: "アクション"
+      actions: "アクション",
     },
     status: {
       active: "アクティブ",
-      inactive: "非アクティブ"
+      inactive: "非アクティブ",
     },
     actions: {
       edit: "編集",
-      delete: "削除"
+      delete: "削除",
     },
     deleteConfirm: {
       title: "参照を削除",
-      description: "この参照を削除してもよろしいですか？この操作は取り消せません。",
+      description:
+        "この参照を削除してもよろしいですか? この操作は取り消せません。",
       yes: "削除",
-      no: "キャンセル"
-    }
+      no: "キャンセル",
+    },
   },
 
-  // ── Common ───────────────────────────────────────────────
+  // Common
   common: {
     home: "ホーム",
     search: "検索",
+    exportExcel: "Excelエクスポート",
+    limit: "表示数:",
     save: "保存",
     delete: "削除",
     edit: "編集",

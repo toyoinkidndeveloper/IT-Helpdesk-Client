@@ -6,9 +6,27 @@ import { Provider } from "react-redux";
 import store from "./store";
 import { initAuthUserFromToken } from "@/store/authUser/action";
 import type { AppDispatch } from "@/store";
-import { ThemeProvider } from "./context/ThemeContext";
+import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import { LanguageProvider } from "./context/LanguageContext";
 import { Toaster } from "sonner";
+
+function AppWithToaster() {
+  const { theme } = useTheme();
+
+  return (
+    <>
+      <App />
+      <Toaster
+        position="top-right"
+        theme={theme}
+        closeButton
+        richColors
+        expand={false}
+        visibleToasts={1}
+      />
+    </>
+  );
+}
 
 function Root() {
   const [isAuthInitialized, setIsAuthInitialized] = useState(false);
@@ -21,7 +39,7 @@ function Root() {
 
   if (!isAuthInitialized) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
       </div>
     );
@@ -31,8 +49,7 @@ function Root() {
     <Provider store={store}>
       <ThemeProvider>
         <LanguageProvider>
-          <App />
-          <Toaster position="top-right" />
+          <AppWithToaster />
         </LanguageProvider>
       </ThemeProvider>
     </Provider>

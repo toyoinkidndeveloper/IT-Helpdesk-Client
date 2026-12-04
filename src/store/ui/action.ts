@@ -1,5 +1,4 @@
 import { ActionType, UIAction, ThemeColor } from "./types";
-
 export const setGlobalLoadingActionCreator = (loading: boolean): UIAction => {
   return {
     type: ActionType.SET_GLOBAL_LOADING,

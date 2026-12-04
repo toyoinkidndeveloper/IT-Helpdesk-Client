@@ -1,0 +1,157 @@
+import("@/pages/Login/Login")
+import("@/pages/Login/Login")
+import React, { lazy, Suspense } from "react";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store";
+import LoadingOverlay from "@/components/common/LoadingOverlay";
+
+/* ───────────── PATH HALAMAN (sesuaikan dengan hasil langkah 1) ───────────── */
+const Login = lazy(() => import("@/pages/Login/Login"));
+const Landing = lazy(() => import("@/pages/Landing"));
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
+
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const RoleSelection = lazy(() => import("@/pages/RoleSelection"));
+
+/* ───────────── Admin / CMS ───────────── */
+const Departments = lazy(() => import("@/pages/Departments"));
+const CreateDepartment = lazy(() => import("@/pages/Departments/create"));
+const UpdateDepartment = lazy(() => import("@/pages/Departments/update"));
+const DetailDepartment = lazy(() => import("@/pages/Departments/detail"));
+const TicketCategories = lazy(() => import("@/pages/TicketCategories"));
+const CreateTicketCategory = lazy(() => import("@/pages/TicketCategories/create"));
+const UpdateTicketCategory = lazy(() => import("@/pages/TicketCategories/update"));
+const Tickets = lazy(() => import("@/pages/Tickets"));
+const TicketDetail = lazy(() => import("@/pages/Tickets/detail"));
+
+/* ───────────── User Portal ───────────── */
+const UserPortalLayout = lazy(() => import("@/pages/Portal/UserPortalLayout"));
+const PortalHome = lazy(() => import("@/pages/Portal/Home"));
+const PortalTickets = lazy(() => import("@/pages/Portal/MyTickets"));
+const PortalCreateTicket = lazy(() => import("@/pages/Portal/CreateTicket"));
+const PortalTicketDetail = lazy(() => import("@/pages/Portal/TicketDetail"));
+
+/* ───────────── Route guards ───────────── */
+type Props = { children: React.ReactNode };
+
+const ProtectedRoute = ({ children }: Props) => {
+  const { isAuth, user } = useSelector((state: RootState) => state.authUser);
+  if (!isAuth || !user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+};
+
+const AdminRoute = ({ children }: Props) => {
+  const { isAuth, user } = useSelector((state: RootState) => state.authUser);
+  if (!isAuth || !user) return <Navigate to="/login" replace />;
+  if (user.role?.name !== "Admin" && user.role?.name !== "Super Admin") {
+    return <Navigate to="/portal" replace />;
+  }
+  return <>{children}</>;
+};
+
+const PublicRoute = ({ children }: Props) => {
+  const { isAuth, user } = useSelector((state: RootState) => state.authUser);
+  if (isAuth && user) {
+    const roleName = user.role?.name;
+    if (roleName === "Super Admin") return <Navigate to="/role-selection" replace />;
+    if (roleName === "Admin") return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/portal" replace />;
+  }
+  return <>{children}</>;
+};
+
+const FallbackLoader = () => (
+  <div className="flex min-h-screen items-center justify-center">
+    <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
+  </div>
+);
+
+/* ───────────── Daftar route ───────────── */
+const adminRoutes: { path: string; Component: React.ComponentType }[] = [
+  { path: "/dashboard", Component: Dashboard },
+  { path: "/departments", Component: Departments },
+  { path: "/departments/create", Component: CreateDepartment },
+  { path: "/departments/update/:id", Component: UpdateDepartment },
+  { path: "/departments/detail/:id", Component: DetailDepartment },
+  { path: "/ticket-categories", Component: TicketCategories },
+  { path: "/ticket-categories/create", Component: CreateTicketCategory },
+  { path: "/ticket-categories/update/:id", Component: UpdateTicketCategory },
+  { path: "/tickets", Component: Tickets },
+  { path: "/tickets/detail/:id", Component: TicketDetail },
+];
+
+const portalRoutes: { path: string; Component: React.ComponentType }[] = [
+  { path: "/portal", Component: PortalHome },
+  { path: "/portal/tickets", Component: PortalTickets },
+  { path: "/portal/tickets/new", Component: PortalCreateTicket },
+  { path: "/portal/tickets/:id", Component: PortalTicketDetail },
+];
+
+function App() {
+  return (
+    <Router>
+      <LoadingOverlay />
+      <Suspense fallback={<FallbackLoader />}>
+        <Routes>
+          {/* Public */}
+          <Route path="/" element={<Landing />} />
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/role-selection"
+            element={
+              <ProtectedRoute>
+                <RoleSelection />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Admin / CMS */}
+          {adminRoutes.map(({ path, Component }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <AdminRoute>
+                  <Component />
+                </AdminRoute>
+              }
+            />
+          ))}
+
+          {/* User Portal */}
+          {portalRoutes.map(({ path, Component }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <ProtectedRoute>
+                  <UserPortalLayout>
+                    <Component />
+                  </UserPortalLayout>
+                </ProtectedRoute>
+              }
+            />
+          ))}
+
+          {/* Not Found */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </Router>
+  );
+}
+
+export default App;

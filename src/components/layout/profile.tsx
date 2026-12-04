@@ -1,111 +1,251 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAppDispatch } from "@/hooks/useAppDispatch";
+import { useAppSelector } from "@/hooks/useAppSelector";
+import type { RootState } from "@/store";
+import { asyncLogout } from "@/store/authUser/action";
+import { useLanguage } from "@/context/LanguageContext";
+import * as toastModule from "@/lib/toast";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
-import { LogOut, User } from "lucide-react";
-import { useAppSelector } from "@/hooks/useAppSelector";
-import type { RootState } from "@/store";
-import { asyncLogout } from "@/store/authUser/action";
-import { useAppDispatch } from "@/hooks/useAppDispatch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogClose,
-} from "../ui/dialog";
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useLanguage } from "@/context/LanguageContext";
+import { Button } from "@/components/ui/button";
+import { LogOut, User, ChevronDown } from "lucide-react";
+
+const notify =
+  (toastModule as any).notify ||
+  (toastModule as any).toast ||
+  (toastModule as any).default || {
+    success: (msg: string) => console.log("SUCCESS:", msg),
+    error: (msg: string) => console.error("ERROR:", msg),
+  };
+
+export function getAccountAvatarKey(authUser: any): string {
+  if (!authUser) return "";
+  const uniqueId =
+    authUser.id ?? authUser.userId ?? authUser.username ?? authUser.email;
+  return uniqueId ? `profile_avatar_user_${String(uniqueId).trim()}` : "";
+}
+
+export function getAccountProfileDataKey(authUser: any): string {
+  if (!authUser) return "";
+  const uniqueId = authUser.id ?? authUser.username ?? "default";
+  return `profile_data_user_${String(uniqueId).trim()}`;
+}
 
 export default function PopoverProfile() {
-  const authUser = useAppSelector((state: RootState) => state.authUser);
   const dispatch = useAppDispatch();
-  const [open, setOpen] = useState(false);
-  const { t } = useLanguage();
+  const navigate = useNavigate();
+  const { language } = useLanguage();
+  const currentLang = (language || "en") as "en" | "id" | "ja";
 
-  const handleLogout = () => {
-    dispatch(asyncLogout());
+  const authUser = useAppSelector((state: RootState) => state.authUser?.user);
+  const avatarStorageKey = getAccountAvatarKey(authUser);
+  const profileDataStorageKey = getAccountProfileDataKey(authUser);
+
+  const [activeAvatar, setActiveAvatar] = useState<string | null>(null);
+  const [savedProfile, setSavedProfile] = useState<{
+    name?: string;
+    email?: string;
+    department?: string;
+  } | null>(null);
+
+  const syncProfileAndAvatar = useCallback(() => {
+    try {
+      localStorage.removeItem("dms-qa-avatar");
+    } catch {
+      // Abaikan
+    }
+
+    if (!authUser) {
+      setActiveAvatar(null);
+      setSavedProfile(null);
+      return;
+    }
+
+    // 1. Sinkronkan Foto Profil
+    const savedPerUserAvatar = avatarStorageKey
+      ? localStorage.getItem(avatarStorageKey)
+      : null;
+    const avatarFromAuth =
+      (authUser as any)?.avatar ||
+      (authUser as any)?.photoUrl ||
+      (authUser as any)?.profilePhoto ||
+      null;
+    setActiveAvatar(savedPerUserAvatar || avatarFromAuth || null);
+
+    // 2. Sinkronkan Nama & Email Profil dari localStorage per-user
+    try {
+      const rawProfile = profileDataStorageKey
+        ? localStorage.getItem(profileDataStorageKey)
+        : null;
+      if (rawProfile) {
+        setSavedProfile(JSON.parse(rawProfile));
+      } else {
+        setSavedProfile(null);
+      }
+    } catch {
+      setSavedProfile(null);
+    }
+  }, [authUser, avatarStorageKey, profileDataStorageKey]);
+
+  useEffect(() => {
+    syncProfileAndAvatar();
+
+    window.addEventListener("storage", syncProfileAndAvatar);
+    window.addEventListener("profile-avatar-updated", syncProfileAndAvatar);
+    window.addEventListener("profile-data-updated", syncProfileAndAvatar);
+
+    return () => {
+      window.removeEventListener("storage", syncProfileAndAvatar);
+      window.removeEventListener("profile-avatar-updated", syncProfileAndAvatar);
+      window.removeEventListener("profile-data-updated", syncProfileAndAvatar);
+    };
+  }, [syncProfileAndAvatar]);
+
+  const text = {
+    en: {
+      logout: "Log Out",
+      profile: "My Profile",
+    },
+    id: {
+      logout: "Keluar",
+      profile: "Profil Saya",
+    },
+    ja: {
+      logout: "ログアウト",
+      profile: "マイプロフィール",
+    },
+  }[currentLang] || {
+    logout: "Keluar",
+    profile: "Profil Saya",
   };
-  const handleDialogLogout = () => {
-    setOpen(true);
+
+  const extractName = () => {
+    if (savedProfile?.name && savedProfile.name.trim()) {
+      return savedProfile.name;
+    }
+    if (!authUser) return "User";
+    if (typeof authUser.name === "string" && authUser.name.trim())
+      return authUser.name;
+    if (typeof authUser.fullName === "string" && authUser.fullName.trim())
+      return authUser.fullName;
+    if (typeof authUser.username === "string" && authUser.username.trim())
+      return authUser.username;
+    return "User";
+  };
+
+  const extractEmail = () => {
+    if (savedProfile?.email && savedProfile.email.trim()) {
+      return savedProfile.email;
+    }
+    if (!authUser) return "user@example.com";
+    if (typeof authUser.email === "string" && authUser.email.trim())
+      return authUser.email;
+    return "user@example.com";
+  };
+
+  const activeName = extractName();
+  const activeEmail = extractEmail();
+  const initialLetter = activeName.charAt(0).toUpperCase();
+
+  const handleOpenProfile = () => {
+    const rawRole =
+      typeof authUser?.role === "object"
+        ? (authUser.role as any)?.name
+        : authUser?.role;
+    const normalizedRole = String(rawRole || "")
+      .toLowerCase()
+      .replace(/[\s_-]/g, "");
+
+    if (
+      [
+        "admin",
+        "systemadmin",
+        "administrator",
+        "itadmin",
+        "superadmin",
+        "superadministrator",
+      ].includes(normalizedRole)
+    ) {
+      navigate("/profile");
+    } else {
+      navigate("/portal/profile");
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      setActiveAvatar(null);
+      setSavedProfile(null);
+      await dispatch(asyncLogout());
+      localStorage.removeItem("dms-qa-name");
+      localStorage.removeItem("dms-qa-email");
+      localStorage.removeItem("dms-qa-dept");
+      navigate("/");
+    } catch (err: any) {
+      notify.error(err.message || "Logout failed");
+    }
   };
 
   return (
-    <div className="flex w-full justify-center">
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" className="relative h-9 w-9 rounded-full ring-2 ring-primary/20 ring-offset-2 ring-offset-background hover:ring-primary/40 transition-all duration-300">
-            <Avatar className="h-8 w-8">
-              <AvatarImage alt="@shadcn" />
-              <AvatarFallback className="bg-gradient-to-br from-primary/80 to-primary text-primary-foreground text-xs font-bold">
-                {authUser?.user?.username?.charAt(0)?.toUpperCase() || "U"}
-              </AvatarFallback>
-            </Avatar>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-60 rounded-2xl shadow-xl border-muted/50 p-0 overflow-hidden" align="end">
-          <div className="flex items-center gap-3 p-4 bg-gradient-to-br from-primary/5 to-transparent">
-            <Avatar className="h-10 w-10 ring-2 ring-primary/15">
-              <AvatarImage alt="@shadcn" />
-              <AvatarFallback className="bg-gradient-to-br from-primary/80 to-primary text-primary-foreground text-sm font-bold">
-                {authUser?.user?.username?.charAt(0)?.toUpperCase() || "U"}
-              </AvatarFallback>
-            </Avatar>
-            <div className="space-y-0.5 min-w-0">
-              <h4 className="text-sm font-bold truncate">
-                {authUser?.user?.username}
-              </h4>
-              <p className="text-xs text-muted-foreground truncate">
-                {authUser?.user?.email}
-              </p>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          className="h-9 px-2 gap-1.5 sm:gap-2 hover:bg-slate-100/80 dark:hover:bg-zinc-800/80 text-slate-700 dark:text-zinc-200 font-bold rounded-xl cursor-pointer animate-fade-in"
+        >
+          {activeAvatar ? (
+            <img
+              src={activeAvatar}
+              alt={activeName}
+              className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
+            />
+          ) : (
+            <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black uppercase shadow-xs">
+              {initialLetter}
             </div>
-          </div>
-          <Separator />
-          <div className="p-1.5">
-            <Link className="flex items-center" to="/profile">
-              <Button variant="ghost" className="w-full justify-start rounded-xl h-9 hover:bg-primary/5 hover:text-primary transition-colors duration-200">
-                <User className="mr-2 h-4 w-4" />
-                Profile
-              </Button>
-            </Link>
-            <Button
-              onClick={handleDialogLogout}
-              variant="ghost"
-              className="w-full justify-start rounded-xl h-9 hover:bg-destructive/5 hover:text-destructive transition-colors duration-200"
-              size="sm"
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              {t("profile.logOut")}
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>{t("profile.logout")}</DialogTitle>
-            <DialogDescription>
-              {t("profile.logoutConfirm")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" className="rounded-xl">{t("profile.cancel")}</Button>
-            </DialogClose>
-            <DialogClose asChild>
-              <Button onClick={handleLogout} className="rounded-xl">{t("profile.logout")}</Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+          )}
+          <span className="max-w-[90px] sm:max-w-[120px] truncate text-xs sm:text-sm hidden xs:block font-bold">
+            {activeName}
+          </span>
+          <ChevronDown className="h-3 w-3 opacity-50 flex-shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-56 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl"
+      >
+        <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800/60 mb-1.5 text-left">
+          <p className="text-xs font-black text-slate-800 dark:text-white truncate font-sans">
+            {activeName}
+          </p>
+          <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 truncate mt-0.5">
+            {activeEmail}
+          </p>
+        </div>
+
+        <div className="space-y-0.5 text-left">
+          <Button
+            variant="ghost"
+            onClick={handleOpenProfile}
+            className="w-full h-9 justify-start text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+          >
+            <User className="h-3.5 w-3.5 mr-2 text-slate-400" />
+            {text.profile}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={handleLogout}
+            className="w-full h-9 justify-start text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5 mr-2 text-red-400" />
+            {text.logout}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
-

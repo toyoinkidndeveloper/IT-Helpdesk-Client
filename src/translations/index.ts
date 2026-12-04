@@ -1,17 +1,26 @@
 import en from "./en";
 import id from "./id";
 import ja from "./ja";
-import type { TranslationKeys } from "./en";
 
 export type Language = "en" | "id" | "ja";
 
-const translations: Record<Language, TranslationKeys> = { en, id, ja };
+const translations: Record<Language, any> = { en, id, ja };
+
+function applyParams(
+  text: string,
+  params?: Record<string, string | number>
+): string {
+  if (!params) return text;
+  let result = text;
+  for (const [k, v] of Object.entries(params)) {
+    result = result.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
+  }
+  return result;
+}
 
 /**
  * Get a nested translation value by dot-notation key.
- * Supports simple `{placeholder}` interpolation.
- *
- * Example: getTranslation("id", "profile.logoutConfirm")
+ * Supports {placeholder} interpolation.
  */
 export function getTranslation(
   lang: Language,
@@ -19,32 +28,39 @@ export function getTranslation(
   params?: Record<string, string | number>
 ): string {
   const keys = key.split(".");
-  let value: any = translations[lang];
 
+  // 1. Cari pada bahasa yang dipilih
+  let value: any = translations[lang] || translations.en;
   for (const k of keys) {
-    value = value?.[k];
-    if (value === undefined) {
-      // Fallback to English if key missing in target language
-      value = translations.en;
-      for (const fk of keys) {
-        value = value?.[fk];
-        if (value === undefined) return key; // key itself as last resort
-      }
+    if (value && typeof value === "object" && k in value) {
+      value = value[k];
+    } else {
+      value = undefined;
       break;
     }
   }
 
-  if (typeof value !== "string") return key;
-
-  // Simple interpolation: replace {placeholder} with params
-  if (params) {
-    return value.replace(/\{(\w+)\}/g, (_, p) =>
-      params[p] !== undefined ? String(params[p]) : `{${p}}`
-    );
+  if (typeof value === "string") {
+    return applyParams(value, params);
   }
 
-  return value;
+  // 2. Fallback ke bahasa Inggris jika key belum tersedia di bahasa target
+  let fallbackValue: any = translations.en;
+  for (const fk of keys) {
+    if (
+      fallbackValue &&
+      typeof fallbackValue === "object" &&
+      fk in fallbackValue
+    ) {
+      fallbackValue = fallbackValue[fk];
+    } else {
+      return key;
+    }
+  }
+
+  return typeof fallbackValue === "string"
+    ? applyParams(fallbackValue, params)
+    : key;
 }
 
 export { en, id, ja };
-export type { TranslationKeys };

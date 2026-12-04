@@ -5,6 +5,7 @@ import {
   AsyncGetUserDetailActionCreator,
 } from "@/store/users/action";
 import { asyncGetDepartmentsActionCreator } from "@/store/departments/action";
+import { asyncGetRolesActionCreator } from "@/store/roles/action";
 import { useSelector } from "react-redux";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -19,7 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import Layout from "@/components/layout/layout";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Popover,
   PopoverContent,
@@ -34,16 +35,114 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
-import { useParams } from "react-router-dom";
-import { asyncGetRolesActionCreator } from "@/store/roles/action";
+import { useLanguage } from "@/context/LanguageContext";
+
+const updateUserDict = {
+  id: {
+    home: "Beranda",
+    users: "Pengguna",
+    pageTitle: "Perbarui Pengguna",
+    backToUsers: "Kembali ke Daftar Pengguna",
+    cardTitle: "Perbarui Data Pengguna",
+    cardDescription: "Ubah informasi detail pengguna.",
+    username: "Nama Pengguna (Username)",
+    usernamePlaceholder: "Masukkan username",
+    fullName: "Nama Lengkap",
+    fullNamePlaceholder: "Masukkan nama lengkap",
+    email: "Alamat Email",
+    emailPlaceholder: "Masukkan alamat email",
+    password: "Kata Sandi",
+    passwordPlaceholder: "Kosongkan jika tidak ingin mengubah kata sandi",
+    position: "Jabatan",
+    positionPlaceholder: "cth. Manager, Staff, Supervisor",
+    role: "Peran (Role)",
+    selectRole: "Pilih peran...",
+    searchRole: "Cari peran...",
+    noRoleFound: "Peran tidak ditemukan.",
+    departments: "Departemen",
+    selectDepartments: "Pilih departemen...",
+    departmentsSelected: "{count} departemen dipilih",
+    searchDepartment: "Cari departemen...",
+    noDepartmentFound: "Departemen tidak ditemukan.",
+    cancel: "Batal",
+    submit: "Perbarui Pengguna",
+  },
+  en: {
+    home: "Home",
+    users: "Users",
+    pageTitle: "Update User",
+    backToUsers: "Back to Users",
+    cardTitle: "Update User",
+    cardDescription: "Update user information.",
+    username: "Username",
+    usernamePlaceholder: "Username",
+    fullName: "Full Name",
+    fullNamePlaceholder: "Full Name",
+    email: "Email",
+    emailPlaceholder: "Email",
+    password: "Password",
+    passwordPlaceholder: "Password",
+    position: "Position",
+    positionPlaceholder: "e.g. Manager, Staff, Supervisor",
+    role: "Role",
+    selectRole: "Select role...",
+    searchRole: "Search role...",
+    noRoleFound: "No role found.",
+    departments: "Departments",
+    selectDepartments: "Select departments...",
+    departmentsSelected: "{count} department(s) selected",
+    searchDepartment: "Search department...",
+    noDepartmentFound: "No department found.",
+    cancel: "Cancel",
+    submit: "Update User",
+  },
+  ja: {
+    home: "ホーム",
+    users: "ユーザー",
+    pageTitle: "ユーザー編集",
+    backToUsers: "ユーザー一覧へ戻る",
+    cardTitle: "ユーザー情報の編集",
+    cardDescription: "ユーザー情報を更新します。",
+    username: "ユーザー名",
+    usernamePlaceholder: "ユーザー名を入力",
+    fullName: "フルネーム",
+    fullNamePlaceholder: "フルネームを入力",
+    email: "メールアドレス",
+    emailPlaceholder: "メールアドレスを入力",
+    password: "パスワード",
+    passwordPlaceholder: "変更する場合のみ入力",
+    position: "役職",
+    positionPlaceholder: "例：Manager, Staff, Supervisor",
+    role: "役割",
+    selectRole: "役割を選択...",
+    searchRole: "役割を検索...",
+    noRoleFound: "役割が見つかりません。",
+    departments: "部署",
+    selectDepartments: "部署を選択...",
+    departmentsSelected: "{count} 件の部署を選択中",
+    searchDepartment: "部署を検索...",
+    noDepartmentFound: "部署が見つかりません。",
+    cancel: "キャンセル",
+    submit: "ユーザーを更新",
+  },
+};
 
 export default function UpdateUser() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { id } = useParams();
-  const { usersDetail } = useSelector((state: any) => state.users);
-  const { departments } = useSelector((state: any) => state.departments);
-  const { roles } = useSelector((state: any) => state.roles);
+  const { language } = useLanguage();
+  const currentLang = (language || "id") as "id" | "en" | "ja";
+  const tx = updateUserDict[currentLang] || updateUserDict.en;
+
+  const { usersDetail } = useSelector((state: any) => state.users || {});
+  const { departments = [] } = useSelector(
+    (state: any) => state.departments || {}
+  );
+  const { roles = [] } = useSelector((state: any) => state.roles || {});
+
+  const safeDepartments = Array.isArray(departments) ? departments : [];
+  const safeRoles = Array.isArray(roles) ? roles : [];
 
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
@@ -55,7 +154,7 @@ export default function UpdateUser() {
 
   useEffect(() => {
     if (!id) return;
-    dispatch(AsyncGetUserDetailActionCreator(Number(id)));
+    dispatch(AsyncGetUserDetailActionCreator(Number(id)) as any);
   }, [dispatch, id]);
 
   useEffect(() => {
@@ -65,14 +164,16 @@ export default function UpdateUser() {
       setEmail(usersDetail.email || "");
       setPassword("");
       setPosition(usersDetail.position || "");
-
       if (usersDetail.role && usersDetail.role.id) {
         setRoleId(usersDetail.role.id);
       }
-      if (usersDetail.departments && Array.isArray(usersDetail.departments)) {
-        const deptIds = usersDetail.departments.map(
-          (dept: any) => dept.department.id
-        );
+      if (
+        usersDetail.departments &&
+        Array.isArray(usersDetail.departments)
+      ) {
+        const deptIds = usersDetail.departments
+          .map((dept: any) => dept?.department?.id ?? dept?.id)
+          .filter(Boolean);
         setDepartmentIds(deptIds);
       }
     }
@@ -92,7 +193,7 @@ export default function UpdateUser() {
 
   const fetchDepartments = useCallback(
     (searchQuery: string = "") => {
-      dispatch(asyncGetDepartmentsActionCreator(1, 100, searchQuery));
+      dispatch(asyncGetDepartmentsActionCreator(1, 100, searchQuery) as any);
     },
     [dispatch]
   );
@@ -100,7 +201,11 @@ export default function UpdateUser() {
   const fetchRoles = useCallback(
     (searchQuery: string = "") => {
       dispatch(
-        asyncGetRolesActionCreator({ page: 1, limit: 100, search: searchQuery })
+        asyncGetRolesActionCreator({
+          page: 1,
+          limit: 100,
+          search: searchQuery,
+        }) as any
       );
     },
     [dispatch]
@@ -115,6 +220,7 @@ export default function UpdateUser() {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
+
     debounceTimerRef.current = setTimeout(() => {
       if (type === "department") {
         fetchDepartments(value);
@@ -124,29 +230,26 @@ export default function UpdateUser() {
     }, 300);
   };
 
-  const handleDepartmentChange = (id: number) => {
-    setDepartmentIds((prev) => {
-      if (prev.includes(id)) {
-        return prev.filter((deptId) => deptId !== id);
-      } else {
-        return [...prev, id];
-      }
-    });
+  const handleDepartmentChange = (deptId: number) => {
+    setDepartmentIds((prev) =>
+      prev.includes(deptId)
+        ? prev.filter((item) => item !== deptId)
+        : [...prev, deptId]
+    );
   };
 
-  const removeDepartment = (id: number) => {
-    setDepartmentIds((prev) => prev.filter((deptId) => deptId !== id));
+  const removeDepartment = (deptId: number) => {
+    setDepartmentIds((prev) => prev.filter((item) => item !== deptId));
   };
 
-  const handleRoleChange = (id: number) => {
-    setRoleId(id);
+  const handleRoleChange = (selectedId: number) => {
+    setRoleId(selectedId);
     setOpenPopovers((prev) => ({ ...prev, role: false }));
   };
 
   useEffect(() => {
     fetchDepartments("");
     fetchRoles("");
-
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
@@ -158,24 +261,23 @@ export default function UpdateUser() {
     if (!id) return;
 
     const payload: any = {
-      username,
-      fullName,
+      username: username.trim(),
+      fullName: fullName.trim(),
       departmentIds,
-      email,
+      email: email.trim(),
       roleId,
       position: position.trim() || null,
     };
 
-    // Only include password if it's not empty
     if (password && password.trim() !== "") {
       payload.password = password;
     }
 
     try {
-      const response = await dispatch(
-        AsyncUpdateUserActionCreator(Number(id), payload)
+      const response: any = await dispatch(
+        AsyncUpdateUserActionCreator(Number(id), payload) as any
       );
-      if (response.status === "success") {
+      if (response?.status === "success" || response?.success) {
         navigate("/users");
       }
     } catch (error) {
@@ -187,81 +289,133 @@ export default function UpdateUser() {
     navigate(-1);
   };
 
+  const selectedRoleName =
+    safeRoles.find((r: any) => r.id === roleId)?.name ||
+    usersDetail?.role?.name ||
+    tx.selectRole;
+
   return (
     <Layout
-      title="Update User"
+      title={tx.pageTitle}
       items={[
         {
-          label: "Home",
+          label: tx.home,
           href: "/",
         },
         {
-          label: "Users",
+          label: tx.users,
           href: "/users",
         },
       ]}
     >
-      <div className="container mx-auto">
-        <Button variant="ghost" onClick={handleCancel} className="mb-4">
+      <div className="container mx-auto px-4 sm:px-6 py-4">
+        <Button
+          variant="ghost"
+          onClick={handleCancel}
+          className="mb-4 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 cursor-pointer"
+        >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Users
+          {tx.backToUsers}
         </Button>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Update User</CardTitle>
-            <CardDescription>Update user information.</CardDescription>
+        <Card className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              {tx.cardTitle}
+            </CardTitle>
+            <CardDescription className="text-sm text-slate-500">
+              {tx.cardDescription}
+            </CardDescription>
           </CardHeader>
+
           <CardContent>
             <div className="flex flex-col gap-6">
               <div className="grid gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="username">Username</Label>
+                  <Label
+                    htmlFor="username"
+                    className="text-sm font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    {tx.username}
+                  </Label>
                   <Input
                     id="username"
-                    placeholder="Username"
+                    placeholder={tx.usernamePlaceholder}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
+                    className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 h-10 rounded-lg"
                   />
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="fullName">Full Name</Label>
+                  <Label
+                    htmlFor="fullName"
+                    className="text-sm font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    {tx.fullName}
+                  </Label>
                   <Input
                     id="fullName"
-                    placeholder="Full Name"
+                    placeholder={tx.fullNamePlaceholder}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 h-10 rounded-lg"
                   />
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="email">Email</Label>
+                  <Label
+                    htmlFor="email"
+                    className="text-sm font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    {tx.email}
+                  </Label>
                   <Input
                     id="email"
-                    placeholder="Email"
+                    placeholder={tx.emailPlaceholder}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 h-10 rounded-lg"
                   />
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="password">Password</Label>
+                  <Label
+                    htmlFor="password"
+                    className="text-sm font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    {tx.password}
+                  </Label>
                   <Input
                     id="password"
-                    placeholder="Password"
+                    type="password"
+                    placeholder={tx.passwordPlaceholder}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 h-10 rounded-lg"
                   />
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="position">Position</Label>
+                  <Label
+                    htmlFor="position"
+                    className="text-sm font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    {tx.position}
+                  </Label>
                   <Input
                     id="position"
-                    placeholder="e.g. Manager, Staff, Supervisor"
+                    placeholder={tx.positionPlaceholder}
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
+                    className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 h-10 rounded-lg"
                   />
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label>Role</Label>
+                  <Label className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {tx.role}
+                  </Label>
                   <Popover
                     open={openPopovers.role || false}
                     onOpenChange={(open) => {
@@ -282,34 +436,29 @@ export default function UpdateUser() {
                         variant="outline"
                         role="combobox"
                         aria-expanded={openPopovers.role || false}
-                        className="w-full justify-between"
+                        className="w-full justify-between h-10 rounded-lg bg-[#eef4ff] hover:bg-[#e3ecff] dark:bg-blue-950/40 dark:hover:bg-blue-950/60 border border-[#dce7ff] dark:border-blue-800/60 text-blue-600 dark:text-blue-400 hover:text-blue-700 font-normal shadow-none cursor-pointer"
                       >
-                        {roleId
-                          ? roles.find((r: any) => r.id === roleId)?.name ||
-                            "Select role..."
-                          : "Select role..."}
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        {roleId ? selectedRoleName : tx.selectRole}
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-60" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-[400px] p-0">
+                    <PopoverContent className="w-[400px] p-0" align="start">
                       <Command>
                         <CommandInput
-                          placeholder="Search role..."
+                          placeholder={tx.searchRole}
                           value={searchQueries.role || ""}
                           onValueChange={(value) =>
                             handleSearchChange("role", value)
                           }
                         />
                         <CommandList>
-                          <CommandEmpty>No role found.</CommandEmpty>
+                          <CommandEmpty>{tx.noRoleFound}</CommandEmpty>
                           <CommandGroup>
-                            {roles.map((role: any) => (
+                            {safeRoles.map((role: any) => (
                               <CommandItem
                                 key={role.id}
                                 value={`${role.name}`}
-                                onSelect={() => {
-                                  handleRoleChange(role.id);
-                                }}
+                                onSelect={() => handleRoleChange(role.id)}
                               >
                                 <Check
                                   className={cn(
@@ -335,8 +484,11 @@ export default function UpdateUser() {
                     </PopoverContent>
                   </Popover>
                 </div>
+
                 <div className="flex flex-col gap-2">
-                  <Label>Departments</Label>
+                  <Label className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                    {tx.departments}
+                  </Label>
                   <Popover
                     open={openPopovers.department || false}
                     onOpenChange={(open) => {
@@ -357,33 +509,36 @@ export default function UpdateUser() {
                         variant="outline"
                         role="combobox"
                         aria-expanded={openPopovers.department || false}
-                        className="w-full justify-between"
+                        className="w-full justify-between h-10 rounded-lg bg-[#eef4ff] hover:bg-[#e3ecff] dark:bg-blue-950/40 dark:hover:bg-blue-950/60 border border-[#dce7ff] dark:border-blue-800/60 text-blue-600 dark:text-blue-400 hover:text-blue-700 font-normal shadow-none cursor-pointer"
                       >
                         {departmentIds?.length > 0
-                          ? `${departmentIds.length} department(s) selected`
-                          : "Select departments..."}
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          ? tx.departmentsSelected.replace(
+                              "{count}",
+                              String(departmentIds.length)
+                            )
+                          : tx.selectDepartments}
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-60" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-[400px] p-0">
+                    <PopoverContent className="w-[400px] p-0" align="start">
                       <Command>
                         <CommandInput
-                          placeholder="Search department..."
+                          placeholder={tx.searchDepartment}
                           value={searchQueries.department || ""}
                           onValueChange={(value) =>
                             handleSearchChange("department", value)
                           }
                         />
                         <CommandList>
-                          <CommandEmpty>No department found.</CommandEmpty>
+                          <CommandEmpty>{tx.noDepartmentFound}</CommandEmpty>
                           <CommandGroup>
-                            {departments.map((department: any) => (
+                            {safeDepartments.map((department: any) => (
                               <CommandItem
                                 key={department.id}
                                 value={`${department.name}`}
-                                onSelect={() => {
-                                  handleDepartmentChange(department.id);
-                                }}
+                                onSelect={() =>
+                                  handleDepartmentChange(department.id)
+                                }
                               >
                                 <Check
                                   className={cn(
@@ -408,21 +563,25 @@ export default function UpdateUser() {
                       </Command>
                     </PopoverContent>
                   </Popover>
+
                   {departmentIds?.length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-2">
                       {departmentIds.map((deptId) => {
-                        const dept = departments.find((d: any) => d.id === deptId);
+                        const dept =
+                          safeDepartments.find((d: any) => d.id === deptId) ||
+                          usersDetail?.departments?.find(
+                            (d: any) => (d?.department?.id ?? d?.id) === deptId
+                          )?.department;
                         return dept ? (
                           <Badge
                             key={deptId}
-                            variant="secondary"
-                            className="flex items-center gap-1"
+                            className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-3 py-1 text-xs font-medium flex items-center gap-1.5 border-0"
                           >
                             {dept.name}
                             <button
                               type="button"
                               onClick={() => removeDepartment(deptId)}
-                              className="ml-1 rounded-full hover:bg-black/10 p-0.5"
+                              className="rounded-full hover:bg-white/20 p-0.5 transition-colors"
                             >
                               <X className="h-3 w-3 cursor-pointer" />
                             </button>
@@ -435,11 +594,18 @@ export default function UpdateUser() {
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
-                <Button variant="outline" onClick={handleCancel}>
-                  Cancel
+                <Button
+                  variant="outline"
+                  onClick={handleCancel}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200 rounded-lg cursor-pointer"
+                >
+                  {tx.cancel}
                 </Button>
-                <Button variant="success" onClick={handleSave}>
-                  Update User
+                <Button
+                  onClick={handleSave}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer"
+                >
+                  {tx.submit}
                 </Button>
               </div>
             </div>

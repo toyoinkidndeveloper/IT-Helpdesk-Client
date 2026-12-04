@@ -138,8 +138,7 @@ export const asyncCreateRoleActionCreator = (data: RoleCreate) => {
   return async (dispatch: any) => {
     try {
       dispatch(setLoadingActionCreator(true));
-      const response = await createRole(data);
-
+      const response: any = await createRole(data);
       if (response.status === "success") {
         notify.success(response.message || "Role created successfully");
         dispatch(addRoleActionCreator(response.data));
@@ -162,8 +161,7 @@ export const asyncUpdateRoleActionCreator = (
   return async (dispatch: any) => {
     try {
       dispatch(setLoadingActionCreator(true));
-      const response = await updateRole(id, data);
-
+      const response: any = await updateRole(id, data);
       if (response.status === "success") {
         notify.success(response.message || "Role updated successfully");
         dispatch(updateRoleActionCreator(response.data));
@@ -183,8 +181,7 @@ export const asyncDeleteRoleActionCreator = (id: string | number) => {
   return async (dispatch: any) => {
     try {
       dispatch(setLoadingActionCreator(true));
-      const response = await deleteRole(id);
-
+      const response: any = await deleteRole(id);
       if (response.status === "success") {
         notify.success(response.message || "Role deleted successfully");
         dispatch(deleteRoleActionCreator(id));

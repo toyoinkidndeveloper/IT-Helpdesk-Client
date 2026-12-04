@@ -43,14 +43,13 @@ export async function login(
 
       putAccessToken(normalizedData.accessToken);
       putRefreshToken(normalizedData.refreshToken);
-
+      
       return {
         status: "success",
         message: data.message,
         data: normalizedData,
       };
     }
-
     return data;
   } catch (error) {
     console.error("Login error:", error);
@@ -72,6 +71,12 @@ export async function getUserProfile(): Promise<ProfileData | null> {
         "Content-Type": "application/json",
       },
     });
+
+    // Pengecekan error jaringan atau API yang gagal dimuat
+    if (!response || !response.ok) {
+      console.warn(`Profile fetch failed with status: ${response?.status}`);
+      return null;
+    }
 
     const data: ProfileResponse = await response.json();
 
@@ -101,14 +106,13 @@ export async function getUserProfile(): Promise<ProfileData | null> {
               .filter(Boolean)
           : [],
       };
-
-      return normalizedData;
+      return normalizedData as ProfileData;
     }
-
     return null;
   } catch (error) {
-    console.error("Get profile error:", error);
-    return null;
+    // Tangani error jaringan (Failed to fetch) di sini agar aplikasi tidak crash
+    console.error("Get profile error (Network/Server):", error);
+    return null; 
   }
 }
 
@@ -120,11 +124,9 @@ export async function logout(): Promise<LogoutResponse> {
         "Content-Type": "application/json",
       },
     });
-
+    
     const data: LogoutResponse = await response.json();
-
     clearAccessToken();
-
     return data;
   } catch (error) {
     console.error("Logout error:", error);
@@ -132,9 +134,10 @@ export async function logout(): Promise<LogoutResponse> {
     return {
       status: "error",
       message: error instanceof Error ? error.message : "Logout failed",
-    };
+    } as LogoutResponse;
   }
 }
+
 export async function changePassword(
   oldPassword: string,
   newPassword: string
@@ -150,15 +153,14 @@ export async function changePassword(
         newPassword,
       } as ChangePasswordRequest),
     });
-
+    
     const data: ChangePasswordResponse = await response.json();
     return data;
   } catch (error) {
     console.error("Change password error:", error);
     return {
       status: "error",
-      message:
-        error instanceof Error ? error.message : "Change password failed",
-    };
+      message: error instanceof Error ? error.message : "Change password failed",
+    } as ChangePasswordResponse;
   }
 }

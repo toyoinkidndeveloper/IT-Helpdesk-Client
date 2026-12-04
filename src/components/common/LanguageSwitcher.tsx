@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Check } from "lucide-react";
 import { useState } from "react";
 
-/** UK Flag SVG — compact inline */
 function UKFlag({ className = "" }: { className?: string }) {
   return (
     <svg
@@ -31,7 +30,6 @@ function UKFlag({ className = "" }: { className?: string }) {
   );
 }
 
-/** Indonesia Flag SVG — compact inline */
 function IndonesiaFlag({ className = "" }: { className?: string }) {
   return (
     <svg
@@ -46,7 +44,6 @@ function IndonesiaFlag({ className = "" }: { className?: string }) {
   );
 }
 
-/** Japan Flag SVG */
 function JapanFlag({ className = "" }: { className?: string }) {
   return (
     <svg
@@ -93,9 +90,9 @@ export default function LanguageSwitcher() {
           <button
             key={code}
             onClick={() => {
-              setLanguage(code);
-              setOpen(false);
-            }}
+  setLanguage(code);
+  localStorage.setItem("user-language", code); 
+}}
             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
               language === code
                 ? "bg-primary/10 text-primary"

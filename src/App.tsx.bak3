@@ -1,0 +1,169 @@
+import React, { lazy, Suspense } from "react";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store";
+import LoadingOverlay from "@/components/common/LoadingOverlay";
+
+/* ───────────── Halaman umum ───────────── */
+const Login = lazy(() => import("@/pages/Login/Login"));
+const Landing = lazy(() => import("@/pages/Landing"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const RoleSelection = lazy(() => import("@/pages/RoleSelection"));
+
+/* ───────────── Admin / CMS ───────────── */
+const Dashboard = lazy(() => import("@/pages/Dashboard/DashboardLayout"));
+const Departments = lazy(() => import("@/pages/Departments"));
+const CreateDepartment = lazy(() => import("@/pages/Departments/pages/create"));
+const UpdateDepartment = lazy(() => import("@/pages/Departments/pages/update"));
+const DetailDepartment = lazy(() => import("@/pages/Departments/pages/detail"));
+const TicketCategories = lazy(() => import("@/pages/TicketCategories"));
+const CreateTicketCategory = lazy(() => import("@/pages/TicketCategories/create"));
+const UpdateTicketCategory = lazy(() => import("@/pages/TicketCategories/update"));
+const Tickets = lazy(() => import("@/pages/Tickets"));
+const TicketDetail = lazy(() => import("@/pages/Tickets/detail"));
+
+/* ───────────── User Portal ───────────── */
+const UserPortalLayout = lazy(() => import("@/components/layout/UserPortalLayout"));
+const PortalHome = lazy(() => import("@/pages/Portal/Home"));
+const PortalTickets = lazy(() => import("@/pages/Portal/MyTickets"));
+const PortalCreateTicket = lazy(() => import("@/pages/Portal/CreateTicket"));
+const PortalTicketDetail = lazy(() => import("@/pages/Portal/TicketDetail"));
+
+/* ───────────── Auth helper ───────────── */
+type AuthState = { isAuth?: boolean; user?: { role?: { name?: string } } | null };
+const EMPTY_AUTH: AuthState = {};
+
+// Baca slice auth (nama slice di store bisa "authUser" atau "auth")
+const useAuth = (): AuthState =>
+  useSelector((state: RootState) => {
+    const s = state as unknown as Record<string, AuthState | undefined>;
+    return s.authUser ?? s.auth ?? EMPTY_AUTH;
+  });
+
+// "Super Admin" / "super_admin" / "SUPERADMIN" -> "superadmin"
+const normRole = (s?: string) => (s ?? "").toLowerCase().replace(/[\s_-]/g, "");
+
+/* ───────────── Route guards ───────────── */
+type Props = { children: React.ReactNode };
+
+const ProtectedRoute = ({ children }: Props) => {
+  const { isAuth, user } = useAuth();
+  if (!isAuth || !user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+};
+
+const AdminRoute = ({ children }: Props) => {
+  const { isAuth, user } = useAuth();
+  if (!isAuth || !user) return <Navigate to="/login" replace />;
+  const r = normRole(user.role?.name);
+  if (r !== "admin" && r !== "superadmin") return <Navigate to="/portal" replace />;
+  return <>{children}</>;
+};
+
+const PublicRoute = ({ children }: Props) => {
+  const { isAuth, user } = useAuth();
+  if (isAuth && user) {
+    const r = normRole(user.role?.name);
+    if (r === "superadmin") return <Navigate to="/role-selection" replace />;
+    if (r === "admin") return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/portal" replace />;
+  }
+  return <>{children}</>;
+};
+
+const FallbackLoader = () => (
+  <div className="flex min-h-screen items-center justify-center">
+    <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
+  </div>
+);
+
+/* ───────────── Daftar route ───────────── */
+type RouteDef = { path: string; Component: React.ComponentType };
+
+const adminRoutes: RouteDef[] = [
+  { path: "/dashboard", Component: Dashboard },
+  { path: "/departments", Component: Departments },
+  { path: "/departments/create", Component: CreateDepartment },
+  { path: "/departments/update/:id", Component: UpdateDepartment },
+  { path: "/departments/detail/:id", Component: DetailDepartment },
+  { path: "/ticket-categories", Component: TicketCategories },
+  { path: "/ticket-categories/create", Component: CreateTicketCategory },
+  { path: "/ticket-categories/update/:id", Component: UpdateTicketCategory },
+  { path: "/tickets", Component: Tickets },
+  { path: "/tickets/detail/:id", Component: TicketDetail },
+];
+
+const portalRoutes: RouteDef[] = [
+  { path: "/portal", Component: PortalHome },
+  { path: "/portal/tickets", Component: PortalTickets },
+  { path: "/portal/tickets/new", Component: PortalCreateTicket },
+  { path: "/portal/tickets/:id", Component: PortalTicketDetail },
+];
+
+function App() {
+  return (
+    <Router>
+      <LoadingOverlay />
+      <Suspense fallback={<FallbackLoader />}>
+        <Routes>
+          {/* Public */}
+          <Route path="/" element={<Landing />} />
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
+          <Route
+            path="/role-selection"
+            element={
+              <ProtectedRoute>
+                <RoleSelection />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Admin / CMS */}
+          {adminRoutes.map(({ path, Component }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <AdminRoute>
+                  <Component />
+                </AdminRoute>
+              }
+            />
+          ))}
+
+          {/* User Portal (navbar sama untuk semua halaman portal) */}
+          {portalRoutes.map(({ path, Component }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <ProtectedRoute>
+                  <UserPortalLayout>
+                    <Component />
+                  </UserPortalLayout>
+                </ProtectedRoute>
+              }
+            />
+          ))}
+
+          {/* Not Found */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </Router>
+  );
+}
+
+export default App;

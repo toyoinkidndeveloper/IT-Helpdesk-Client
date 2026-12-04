@@ -1,4 +1,4 @@
-export const BASE_URL = import.meta.env.VITE_API_URL;
+export const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export function putAccessToken(token: string): void {
   localStorage.setItem("accessToken", token);
@@ -38,11 +38,15 @@ async function asyncRefreshToken(
     });
 
     const responseJson = await response.json();
-
     if (responseJson.status === "success") {
-      const { accessToken } = responseJson.data;
-      putAccessToken(accessToken);
-      return { accessToken };
+      const accessToken =
+        typeof responseJson.data === "string"
+          ? responseJson.data
+          : responseJson.data?.accessToken;
+      if (accessToken) {
+        putAccessToken(accessToken);
+        return { accessToken };
+      }
     }
 
     throw new Error(responseJson.message || "Failed to refresh token");
@@ -53,20 +57,21 @@ async function asyncRefreshToken(
   }
 }
 
-export async function _fetchWithAuth(
+export async function fetchWithAuth(
   url: string,
   options: FetchOptions = {}
 ): Promise<Response> {
   try {
+    const token = getAccessToken();
     const response = await fetch(url, {
       ...options,
       headers: {
         ...options.headers,
-        Authorization: `Bearer ${getAccessToken()}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
 
-    // Handle 401 Unauthorized - attempt token refresh
+    // Handle 401 Unauthorized: attempt token refresh
     if (response.status === 401) {
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
@@ -74,11 +79,10 @@ export async function _fetchWithAuth(
       }
 
       const newTokens = await asyncRefreshToken(refreshToken);
-      if (!newTokens) {
+      if (!newTokens?.accessToken) {
         throw new Error("Failed to refresh token");
       }
 
-      // Retry the original request with the new token
       return fetch(url, {
         ...options,
         headers: {
@@ -90,12 +94,14 @@ export async function _fetchWithAuth(
 
     return response;
   } catch (error) {
-    console.error("Error in _fetchWithAuth:", error);
+    console.error("Error in fetchWithAuth (Network/CORS):", error);
     throw error;
   }
 }
 
-export async function _uploadWithAuth(
+export const _fetchWithAuth = fetchWithAuth;
+
+export async function uploadWithAuth(
   url: string,
   options: {
     method?: string;
@@ -110,14 +116,14 @@ export async function _uploadWithAuth(
 
     const doRequest = (token: string | null) => {
       xhr.open(options.method || "POST", url);
-      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-
+      if (token) {
+        xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      }
       if (options.headers) {
         Object.keys(options.headers).forEach((key) => {
           xhr.setRequestHeader(key, options.headers![key]);
         });
       }
-
       if (options.onUploadProgress) {
         xhr.upload.onprogress = options.onUploadProgress;
       }
@@ -131,27 +137,19 @@ export async function _uploadWithAuth(
           }
           try {
             const newTokens = await asyncRefreshToken(refreshToken);
-            if (!newTokens) {
+            if (!newTokens?.accessToken) {
               return reject(new Error("Failed to refresh token"));
             }
             doRequest(newTokens.accessToken);
           } catch (error) {
             reject(error);
           }
-        } else if (xhr.status >= 200 && xhr.status < 300) {
-          // Construct a mock Response object for compatibility with fetch style
+        } else {
           const response = new Response(xhr.responseText, {
             status: xhr.status,
             statusText: xhr.statusText,
           });
           resolve(response);
-        } else {
-          // Try to construct a response with error data
-          const response = new Response(xhr.responseText, {
-            status: xhr.status,
-            statusText: xhr.statusText,
-          });
-          resolve(response); // resolve so we can handle !response.ok upstream
         }
       };
 
@@ -162,3 +160,5 @@ export async function _uploadWithAuth(
     doRequest(getAccessToken());
   });
 }
+
+export const _uploadWithAuth = uploadWithAuth;

@@ -1,216 +1,460 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import UserPortalLayout from "@/components/layout/UserPortalLayout";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { getTicketByID, addTicketComment, Ticket } from "@/services/api/tickets";
+import { getTicketByID, updateTicket, Ticket } from "@/services/api/tickets";
 import { notify } from "@/lib/toast";
 import { format } from "date-fns";
-import { ArrowLeft, Send } from "lucide-react";
+import { id as localeID, ja as localeJA, enUS as localeEN } from "date-fns/locale";
+import { ArrowLeft, XCircle, ShieldCheck } from "lucide-react";
 import { useAppSelector } from "@/hooks/useAppSelector";
+import { useLanguage } from "@/context/LanguageContext";
+import { ChatSection } from "./components/chat/ChatSection";
+
+const portalDetailTranslations = {
+  en: {
+    lblCreated: "Created on",
+    lblDescription: "Description",
+    lblDetails: "Details",
+    lblStatus: "STATUS",
+    lblPriority: "PRIORITY",
+    lblCategory: "CATEGORY",
+    lblDepartment: "DEPARTMENT",
+    lblAssignedTo: "ASSIGNED TO",
+    unassigned: "Unassigned",
+    you: "You",
+    loading: "Loading ticket details...",
+    notFound: "Ticket data not found",
+    btnCancelTicket: "Cancel Ticket",
+    cancelConfirm: "Are you sure you want to cancel this ticket request?",
+    cancelSuccess: "Ticket request has been cancelled",
+    cancelFailed: "Failed to cancel ticket",
+    adminControls: "Admin Controls",
+    adminDesc: "Directly update report status to sync user queue:",
+    statusChangedSuccess: "Status successfully updated to",
+    statusChangedFailed: "Failed to update status",
+    btnInProgress: "Set In Progress",
+    btnClosed: "Set Closed",
+    statusOpen: "OPEN",
+    statusPending: "IN PROGRESS",
+    statusClosed: "CLOSED",
+    statusCancelled: "CANCELLED",
+    prioCritical: "CRITICAL",
+    prioHigh: "HIGH",
+    prioMedium: "MEDIUM",
+    prioLow: "LOW",
+    deptGeneralAffairs: "General Affairs",
+    catComputer: "Computer / Hardware",
+  },
+  id: {
+    lblCreated: "Dibuat pada",
+    lblDescription: "Deskripsi",
+    lblDetails: "Detail Tiket",
+    lblStatus: "STATUS",
+    lblPriority: "PRIORITAS",
+    lblCategory: "KATEGORI",
+    lblDepartment: "DEPARTEMEN",
+    lblAssignedTo: "DITUGASKAN KEPADA",
+    unassigned: "Belum Ditugaskan",
+    you: "Anda",
+    loading: "Memuat detail tiket...",
+    notFound: "Data tiket tidak ditemukan",
+    btnCancelTicket: "Batalkan Tiket",
+    cancelConfirm: "Apakah Anda yakin ingin membatalkan ajuan tiket ini?",
+    cancelSuccess: "Ajuan tiket berhasil dibatalkan",
+    cancelFailed: "Gagal membatalkan tiket",
+    adminControls: "Kontrol Admin",
+    adminDesc: "Ubah status laporan langsung untuk memperbarui antrian user:",
+    statusChangedSuccess: "Status berhasil diubah ke",
+    statusChangedFailed: "Gagal memperbarui status",
+    btnInProgress: "Proses (In Progress)",
+    btnClosed: "Selesai (Closed)",
+    statusOpen: "BELUM DIPROSES",
+    statusPending: "DALAM PROSES",
+    statusClosed: "SELESAI",
+    statusCancelled: "DIBATALKAN",
+    prioCritical: "KRITIS",
+    prioHigh: "TINGGI",
+    prioMedium: "SEDANG",
+    prioLow: "RENDAH",
+    deptGeneralAffairs: "Urusan Umum / GA",
+    catComputer: "Komputer / Perangkat",
+  },
+  ja: {
+    lblCreated: "作成日時",
+    lblDescription: "説明",
+    lblDetails: "詳細",
+    lblStatus: "ステータス",
+    lblPriority: "優先度",
+    lblCategory: "カテゴリ",
+    lblDepartment: "部署",
+    lblAssignedTo: "担当者",
+    unassigned: "未割り当て",
+    you: "あなた",
+    loading: "チケットの詳細を読み込み中...",
+    notFound: "チケットデータが見つかりません",
+    btnCancelTicket: "チケットをキャンセル",
+    cancelConfirm: "このチケット申請をキャンセルしてもよろしいですか?",
+    cancelSuccess: "チケット申請がキャンセルされました",
+    cancelFailed: "チケットのキャンセルに失敗しました",
+    adminControls: "管理者コントロール",
+    adminDesc: "レポートのステータスを直接変更してユーザーキューを更新:",
+    statusChangedSuccess: "ステータスが正常に変更されました:",
+    statusChangedFailed: "ステータスの更新に失敗しました",
+    btnInProgress: "進行中に設定",
+    btnClosed: "完了に設定",
+    statusOpen: "未対応",
+    statusPending: "進行中",
+    statusClosed: "完了",
+    statusCancelled: "キャンセル済み",
+    prioCritical: "緊急",
+    prioHigh: "高",
+    prioMedium: "中",
+    prioLow: "低",
+    deptGeneralAffairs: "総務部 (GA)",
+    catComputer: "コンピュータ / ハードウェア",
+  },
+};
 
 export default function PortalTicketDetail() {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const authUser = useAppSelector((state) => state.authUser.user);
-  
+
+  const authUser = useAppSelector(
+    (state: any) => state.authUser?.user || state.auth?.user
+  );
+  const rawRole =
+    typeof authUser?.role === "object"
+      ? (authUser.role as any)?.name
+      : authUser?.role;
+  const roleName = String(rawRole || "user").toLowerCase();
+  const isAdminOrSuper =
+    roleName.includes("admin") || roleName.includes("superadmin");
+
+  const { language } = useLanguage();
+  const activeLang = (language || "en") as "en" | "id" | "ja";
+  const lang = portalDetailTranslations[activeLang] || portalDetailTranslations.en;
+
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  
-  const [commentText, setCommentText] = useState("");
-  const [submittingComment, setSubmittingComment] = useState(false);
-  const commentsEndRef = useRef<HTMLDivElement>(null);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     if (id) fetchTicket();
   }, [id]);
 
-  useEffect(() => {
-    // Scroll to bottom of comments when loaded
-    if (commentsEndRef.current) {
-      commentsEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [ticket?.comments]);
-
   const fetchTicket = async () => {
     setLoading(true);
     try {
-      const data = await getTicketByID(id as string);
-      setTicket(data);
+      const apiData = await getTicketByID(id as string);
+      if (apiData && (apiData.id || apiData.title)) {
+        setTicket(apiData);
+        setLoading(false);
+        return;
+      }
+    } catch (err) {
+      console.warn("Gagal memuat detail tiket:", err);
+    }
+
+    notify.error(lang.notFound);
+    navigate("/portal/tickets");
+    setLoading(false);
+  };
+
+  const handleCancelTicket = async () => {
+    if (!id || updating) return;
+    if (!window.confirm(lang.cancelConfirm)) return;
+
+    setUpdating(true);
+    try {
+      await updateTicket(id, { status: "CANCELLED" });
+      setTicket((prev) => (prev ? { ...prev, status: "CANCELLED" } : prev));
+      notify.success(lang.cancelSuccess);
     } catch (err: any) {
-      notify.error(err.message || "Failed to load ticket");
-      navigate("/portal/tickets");
+      notify.error(err?.message || lang.cancelFailed);
     } finally {
-      setLoading(false);
+      setUpdating(false);
     }
   };
 
-  const handleSendComment = async () => {
-    if (!commentText.trim()) return;
-    setSubmittingComment(true);
+  const handleAdminStatusChange = async (newStatus: string) => {
+    if (!id || updating) return;
+    setUpdating(true);
     try {
-      await addTicketComment(id as string, commentText);
-      setCommentText("");
-      fetchTicket(); // Reload to get new comment
+      await updateTicket(id, { status: newStatus });
+      setTicket((prev) => (prev ? { ...prev, status: newStatus } : prev));
+      notify.success(`${lang.statusChangedSuccess} ${newStatus}`);
     } catch (err: any) {
-      notify.error(err.message || "Failed to send comment");
+      notify.error(err?.message || lang.statusChangedFailed);
     } finally {
-      setSubmittingComment(false);
+      setUpdating(false);
+    }
+  };
+
+  const formatDateLocalized = (dateStr: string) => {
+    if (!dateStr) return "-";
+    const dateObj = new Date(dateStr);
+    if (activeLang === "ja") {
+      return format(dateObj, "yyyy年MM月dd日 HH:mm", { locale: localeJA });
+    }
+    if (activeLang === "id") {
+      return format(dateObj, "d MMM yyyy 'pukul' HH:mm", { locale: localeID });
+    }
+    return format(dateObj, "MMM d, yyyy 'at' HH:mm", { locale: localeEN });
+  };
+
+  const getStatusText = (status: string) => {
+    const clean = String(status || "").toUpperCase();
+    switch (clean) {
+      case "CLOSED":
+      case "RESOLVED":
+        return lang.statusClosed;
+      case "PENDING":
+      case "IN PROGRESS":
+        return lang.statusPending;
+      case "CANCELLED":
+        return lang.statusCancelled;
+      case "OPEN":
+      default:
+        return lang.statusOpen;
+    }
+  };
+
+  const getPriorityText = (priority: string) => {
+    const clean = String(priority || "").toUpperCase();
+    switch (clean) {
+      case "CRITICAL":
+        return lang.prioCritical;
+      case "HIGH":
+        return lang.prioHigh;
+      case "MEDIUM":
+        return lang.prioMedium;
+      case "LOW":
+      default:
+        return lang.prioLow;
     }
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'OPEN': return 'bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-200';
-      case 'IN_PROGRESS': return 'bg-purple-100 text-purple-800 border-purple-200 hover:bg-purple-200';
-      case 'WAITING_FOR_USER': return 'bg-yellow-100 text-yellow-800 border-yellow-200 hover:bg-yellow-200';
-      case 'RESOLVED': return 'bg-green-100 text-green-800 border-green-200 hover:bg-green-200';
-      case 'CLOSED': return 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200';
-      default: return '';
+    const clean = String(status || "").toUpperCase();
+    switch (clean) {
+      case "CLOSED":
+      case "RESOLVED":
+        return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200/40";
+      case "PENDING":
+      case "IN PROGRESS":
+        return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/40";
+      case "CANCELLED":
+        return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/40";
+      case "OPEN":
+      default:
+        return "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200/40";
+    }
+  };
+
+  const getPriorityColor = (priority: string) => {
+    const clean = String(priority || "").toUpperCase();
+    switch (clean) {
+      case "CRITICAL":
+        return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/40";
+      case "HIGH":
+        return "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200/40";
+      case "MEDIUM":
+        return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/40";
+      case "LOW":
+      default:
+        return "bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200/40";
     }
   };
 
   if (loading) {
     return (
-      <UserPortalLayout>
-        <div className="text-center py-20">Loading ticket details...</div>
-      </UserPortalLayout>
+      <div className="text-center py-20 text-slate-500 font-semibold animate-pulse">
+        {lang.loading}
+      </div>
     );
   }
 
   if (!ticket) return null;
 
+  const isTicketActive =
+    ticket.status === "OPEN" ||
+    ticket.status === "PENDING" ||
+    ticket.status === "IN PROGRESS";
+
   return (
-    <UserPortalLayout>
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-5xl mx-auto space-y-6 px-4 sm:px-6 py-6 text-left animate-pageEntrance">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/portal/tickets")}>
-            <ArrowLeft className="h-5 w-5" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            onClick={() => navigate("/portal/tickets")}
+          >
+            <ArrowLeft className="h-5 w-5 text-slate-700 dark:text-slate-300" />
           </Button>
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold tracking-tight">{ticket.title}</h2>
-              <Badge variant="outline" className={`text-xs uppercase ${getStatusColor(ticket.status)}`}>{ticket.status.replace(/_/g, " ")}</Badge>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {ticket.title}
+              </h2>
+              <Badge
+                variant="outline"
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider border uppercase ${getStatusColor(
+                  ticket.status
+                )}`}
+              >
+                {getStatusText(ticket.status)}
+              </Badge>
             </div>
             <p className="text-muted-foreground text-sm flex items-center gap-2 mt-1">
-              <span className="font-mono text-primary font-medium">{ticket.ticketNumber}</span>
+              <span className="font-mono text-blue-600 dark:text-blue-400 font-bold">
+                {ticket.ticketNumber || `TKT-${ticket.id}`}
+              </span>
               <span>•</span>
-              <span>Created on {format(new Date(ticket.createdAt), "MMM d, yyyy 'at' HH:mm")}</span>
+              <span>
+                {lang.lblCreated} {formatDateLocalized(ticket.createdAt)}
+              </span>
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Description</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="whitespace-pre-wrap text-sm">{ticket.description}</div>
-              </CardContent>
-            </Card>
+        {isTicketActive && !isAdminOrSuper && (
+          <Button
+            variant="destructive"
+            disabled={updating}
+            onClick={handleCancelTicket}
+            className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-2 cursor-pointer shadow-sm transition-all"
+          >
+            <XCircle className="h-4 w-4" />
+            {lang.btnCancelTicket}
+          </Button>
+        )}
+      </div>
 
-            <Card className="flex flex-col h-[500px]">
-              <CardHeader className="border-b pb-4">
-                <CardTitle className="text-lg">Discussion & Feedback</CardTitle>
-              </CardHeader>
-              <CardContent className="flex-1 overflow-y-auto p-4 space-y-4">
-                {ticket.comments && ticket.comments.length > 0 ? (
-                  ticket.comments.map((comment) => {
-                    const isMe = authUser?.id === comment.userId;
-                    return (
-                      <div key={comment.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-                        <div className="text-xs text-muted-foreground mb-1 px-1">
-                          {isMe ? "You" : comment.user?.fullName} • {format(new Date(comment.createdAt), "MMM d, HH:mm")}
-                        </div>
-                        <div className={`px-4 py-2 rounded-2xl max-w-[85%] text-sm ${
-                          isMe ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-muted rounded-tl-sm"
-                        }`}>
-                          {comment.content}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="text-center text-muted-foreground text-sm py-10">
-                    No comments yet. Leave a message to communicate with the IT team.
-                  </div>
-                )}
-                <div ref={commentsEndRef} />
-              </CardContent>
-              <div className="p-4 border-t bg-muted/20">
-                <div className="flex gap-2">
-                  <Textarea 
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Type your message here..."
-                    className="min-h-[40px] max-h-[120px] resize-none"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendComment();
-                      }
-                    }}
-                  />
-                  <Button 
-                    size="icon" 
-                    className="h-10 w-10 shrink-0" 
-                    disabled={!commentText.trim() || submittingComment}
-                    onClick={handleSendComment}
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="text-[10px] text-muted-foreground mt-1 px-1">Press Enter to send, Shift+Enter for new line</div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="md:col-span-2 space-y-6">
+          <Card className="rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-lg font-bold text-slate-800 dark:text-slate-200">
+                {lang.lblDescription}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {ticket.description}
               </div>
-            </Card>
-          </div>
+            </CardContent>
+          </Card>
 
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Details</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm">
-                <div>
-                  <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Status</div>
-                  <Badge variant="outline" className={getStatusColor(ticket.status)}>{ticket.status.replace(/_/g, " ")}</Badge>
-                </div>
-                <div>
-                  <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Priority</div>
-                  <Badge variant={
-                    ticket.priority === "CRITICAL" ? "destructive" :
-                    ticket.priority === "HIGH" ? "destructive" :
-                    ticket.priority === "MEDIUM" ? "default" : "secondary"
-                  }>{ticket.priority}</Badge>
-                </div>
-                <div>
-                  <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Category</div>
-                  <div>{ticket.category?.name || "-"}</div>
-                </div>
-                <div>
-                  <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Department</div>
-                  <div>{ticket.department?.name || "-"}</div>
-                </div>
-                <div>
-                  <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Assigned To</div>
-                  <div>{ticket.assignee?.fullName || "Unassigned"}</div>
-                </div>
-                
-                {ticket.resolvedAt && (
-                  <div>
-                    <div className="text-muted-foreground mb-1 text-xs uppercase font-semibold">Resolved At</div>
-                    <div>{format(new Date(ticket.resolvedAt), "MMM d, yyyy HH:mm")}</div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+          <div className="relative h-[550px] w-full flex flex-col overflow-hidden">
+            <ChatSection
+              ticketId={id as string}
+              ticketStatus={ticket?.status}
+              currentUserId={authUser?.id}
+            />
           </div>
         </div>
+
+        <div className="space-y-6">
+          <Card className="rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-lg font-bold text-slate-800 dark:text-slate-200">
+                {lang.lblDetails}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <div>
+                <div className="text-slate-400 mb-1 text-xs uppercase font-bold tracking-wider">
+                  {lang.lblStatus}
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider border uppercase ${getStatusColor(
+                    ticket.status
+                  )}`}
+                >
+                  {getStatusText(ticket.status)}
+                </Badge>
+              </div>
+              <div>
+                <div className="text-slate-400 mb-1 text-xs uppercase font-bold tracking-wider">
+                  {lang.lblPriority}
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider border uppercase ${getPriorityColor(
+                    ticket.priority
+                  )}`}
+                >
+                  {getPriorityText(ticket.priority)}
+                </Badge>
+              </div>
+              <div>
+                <div className="text-slate-400 mb-1 text-xs uppercase font-bold tracking-wider">
+                  {lang.lblCategory}
+                </div>
+                <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  {ticket.category?.name || lang.catComputer}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400 mb-1 text-xs uppercase font-bold tracking-wider">
+                  {lang.lblDepartment}
+                </div>
+                <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  {ticket.department?.name === "General Affairs"
+                    ? lang.deptGeneralAffairs
+                    : ticket.department?.name || "-"}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400 mb-1 text-xs uppercase font-bold tracking-wider">
+                  {lang.lblAssignedTo}
+                </div>
+                <div className="font-semibold text-slate-700 dark:text-slate-300">
+                  {ticket.assignee?.fullName &&
+                  ticket.assignee?.fullName !== "Unassigned"
+                    ? ticket.assignee.fullName
+                    : lang.unassigned}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {isAdminOrSuper && (
+            <Card className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/30 dark:bg-blue-950/20 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
+                <ShieldCheck className="h-4 w-4" />
+                {lang.adminControls}
+              </div>
+              <p className="text-xs text-slate-500">{lang.adminDesc}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={updating}
+                  className="text-xs font-bold rounded-lg border-blue-200 hover:bg-blue-600 hover:text-white cursor-pointer"
+                  onClick={() => handleAdminStatusChange("IN PROGRESS")}
+                >
+                  {lang.btnInProgress}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={updating}
+                  className="text-xs font-bold rounded-lg border-emerald-200 hover:bg-emerald-600 hover:text-white cursor-pointer"
+                  onClick={() => handleAdminStatusChange("CLOSED")}
+                >
+                  {lang.btnClosed}
+                </Button>
+              </div>
+            </Card>
+          )}
+        </div>
       </div>
-    </UserPortalLayout>
+    </div>
   );
 }

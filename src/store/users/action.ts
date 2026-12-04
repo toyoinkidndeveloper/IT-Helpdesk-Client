@@ -87,7 +87,7 @@ export const AsyncGetUserDetailActionCreator = (id: number) => {
 export const AsyncAddUserActionCreator = (user: UserCreate) => {
   return async (dispatch: any) => {
     try {
-      const response = await addUser(user);
+      const response: any = await addUser(user);
       if (response.status === "success") {
         notify.success(response.message || "User added successfully!");
         dispatch(AddUserActionCreator(response.data));
@@ -116,10 +116,13 @@ export const AsyncAddUserActionCreator = (user: UserCreate) => {
   };
 };
 
-export const AsyncUpdateUserActionCreator = (id: number, user: UserCreate) => {
+export const AsyncUpdateUserActionCreator = (
+  id: number,
+  user: UserCreate
+) => {
   return async (dispatch: any) => {
     try {
-      const response = await updateUser(id.toString(), user);
+      const response: any = await updateUser(id.toString(), user);
       if (response.status === "success") {
         notify.success(response.message || "User updated successfully!");
         dispatch(UpdateUserActionCreator(response.data));
@@ -151,7 +154,7 @@ export const AsyncUpdateUserActionCreator = (id: number, user: UserCreate) => {
 export const AsyncDeleteUserActionCreator = (id: number | string) => {
   return async (dispatch: any) => {
     try {
-      const response = await deleteUser(id?.toString() || "");
+      const response: any = await deleteUser(id?.toString() || "");
       if (response.status === "success") {
         notify.success(response.message);
         dispatch(DeleteUserActionCreator(id));
@@ -181,7 +184,7 @@ export const AsyncResetPasswordActionCreator = (
 ) => {
   return async () => {
     try {
-      const response = await resetPassword(id.toString(), password);
+      const response: any = await resetPassword(id.toString(), password);
       if (response.status === "success") {
         notify.success(response.message);
         return response;

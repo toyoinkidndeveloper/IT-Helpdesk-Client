@@ -8,21 +8,53 @@ import {
   markDeletedForEveryone,
   getDeletedForMeIds,
   markDeletedForMe,
+  type TicketReplyMeta,
 } from "@/services/api/tickets";
 import { useAppSelector } from "@/hooks/useAppSelector";
+import { useLanguage } from "@/context/LanguageContext";
 import { notify } from "@/lib/toast";
+
+const useChatTranslations = {
+  en: {
+    loadError: "Failed to load discussion history.",
+    sendError: "Failed to send message",
+    voiceNoteLabel: "Voice Note",
+    deletedEveryone: "Message permanently deleted for everyone",
+    deletedMe: "Message deleted for you",
+  },
+  id: {
+    loadError: "Gagal memuat riwayat diskusi.",
+    sendError: "Gagal mengirim pesan",
+    voiceNoteLabel: "Pesan Suara (Voice Note)",
+    deletedEveryone: "Pesan dihapus permanen untuk semua orang",
+    deletedMe: "Pesan dihapus untuk saya",
+  },
+  ja: {
+    loadError: "ディスカッション履歴の読み込みに失敗しました。",
+    sendError: "メッセージの送信に失敗しました",
+    voiceNoteLabel: "ボイスノート",
+    deletedEveryone: "全員のチャットからメッセージが完全に削除されました",
+    deletedMe: "あなたの画面からメッセージを削除しました",
+  },
+};
 
 export function useChat(ticketId: number | string | undefined) {
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
+  const { language } = useLanguage();
+  const savedLang =
+    typeof window !== "undefined"
+      ? localStorage.getItem("dms-qa-language")
+      : null;
+  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const t = useChatTranslations[activeLang] || useChatTranslations.en;
 
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [inputContent, setInputContent] = useState<string>("");
   const [sending, setSending] = useState<boolean>(false);
-
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [editContent, setEditContent] = useState<string>("");
   const [updating, setUpdating] = useState<boolean>(false);
@@ -50,68 +82,101 @@ export function useChat(ticketId: number | string | undefined) {
         setMessages(filterVisibleMessages(data));
       } catch (err: any) {
         console.warn("Gagal memuat riwayat pesan:", err);
-        if (!silent) setError("Gagal memuat riwayat diskusi.");
+        if (!silent) setError(t.loadError);
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [ticketId, authUser, filterVisibleMessages]
+    [ticketId, authUser, filterVisibleMessages, t.loadError]
   );
+
+  const refetchMessages = useCallback(() => {
+    return loadMessages(true);
+  }, [loadMessages]);
 
   useEffect(() => {
     loadMessages();
 
     const handleStorageChange = (e: StorageEvent) => {
       if (
+        !e.key ||
         e.key === `comments_ticket_${ticketId}` ||
         e.key === `deleted_everyone_ticket_${ticketId}` ||
-        e.key === `edited_messages_ticket_${ticketId}`
+        e.key === `edited_messages_ticket_${ticketId}` ||
+        e.key === "ticket_overrides_permanent"
       ) {
         loadMessages(true);
       }
     };
 
+    const handleLocalSync = () => {
+      loadMessages(true);
+    };
+
     const interval = setInterval(() => {
       loadMessages(true);
-    }, 8000);
+    }, 4000);
 
     window.addEventListener("storage", handleStorageChange);
+    window.addEventListener("chat-messages-updated", handleLocalSync);
+
     return () => {
       window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("chat-messages-updated", handleLocalSync);
       clearInterval(interval);
     };
   }, [ticketId, loadMessages]);
 
-  const handleSendMessage = async (file?: File | null) => {
+  const handleSendMessage = async (
+    file?: File | null,
+    replyTo?: TicketReplyMeta | null
+  ) => {
     if (!ticketId || sending) return;
     if (!inputContent.trim() && !file) return;
 
     setSending(true);
     try {
+      const textToSend = inputContent.trim();
       const payload = file
         ? (() => {
             const fd = new FormData();
-            fd.append("content", inputContent.trim());
+            const fallbackContent =
+              textToSend ||
+              (file.type.startsWith("audio/")
+                ? t.voiceNoteLabel
+                : file.name);
+            fd.append("content", fallbackContent);
             fd.append("file", file);
+            if (replyTo) {
+              fd.append("replyTo", JSON.stringify(replyTo));
+            }
             return fd;
           })()
-        : inputContent.trim();
+        : replyTo
+        ? { content: textToSend, replyTo }
+        : textToSend;
 
       const response = await addTicketComment(ticketId, payload, {
         id: authUser?.id,
         fullName: authUser?.fullName || authUser?.username,
         username: authUser?.username,
+        role: authUser?.role,
       });
 
       if (response) {
         setMessages((prev) => {
-          const exists = prev.some((m) => String(m.id) === String(response.id));
+          const exists = prev.some(
+            (m) => String(m.id) === String(response.id)
+          );
           return exists ? prev : [...prev, response];
         });
+        setInputContent("");
+        await loadMessages(true);
       }
-      setInputContent("");
     } catch (err: any) {
       console.error("Gagal mengirim pesan:", err);
+      notify.error(err?.message || t.sendError);
+      throw err;
     } finally {
       setSending(false);
     }
@@ -136,7 +201,6 @@ export function useChat(ticketId: number | string | undefined) {
 
   const handleSaveEdit = async (messageId: number | string) => {
     if (!editContent.trim() || updating || !ticketId) return;
-
     setUpdating(true);
     const updatedContent = editContent.trim();
 
@@ -161,6 +225,7 @@ export function useChat(ticketId: number | string | undefined) {
           : msg
       );
       localStorage.setItem(localCommentsKey, JSON.stringify(updatedLocal));
+      window.dispatchEvent(new Event("chat-messages-updated"));
     } finally {
       setEditingId(null);
       setEditContent("");
@@ -168,19 +233,16 @@ export function useChat(ticketId: number | string | undefined) {
     }
   };
 
-  // Hapus permanen: mode "everyone" (semua akun) atau "me" (hanya akun saat ini)
   const handleDeleteMessage = async (
     messageId: number | string,
     mode: "everyone" | "me" = "everyone"
   ) => {
     if (!ticketId) return;
-    const lang = localStorage.getItem("dms-qa-language") || "id";
 
     if (mode === "everyone") {
       await deleteTicketMessage(messageId);
       markDeletedForEveryone(ticketId, messageId);
 
-      // Hapus juga dari cache komentar lokal agar bersih permanen
       try {
         const localCommentsKey = `comments_ticket_${ticketId}`;
         const localMessages = JSON.parse(
@@ -197,27 +259,13 @@ export function useChat(ticketId: number | string | undefined) {
       setMessages((prev) =>
         prev.filter((msg) => String(msg.id) !== String(messageId))
       );
-
-      notify.success(
-        lang === "ja"
-          ? "全員のチャットからメッセージが完全に削除されました"
-          : lang === "en"
-          ? "Message permanently deleted for everyone"
-          : "Pesan dihapus permanen untuk semua orang"
-      );
+      notify.success(t.deletedEveryone);
     } else {
       markDeletedForMe(ticketId, messageId, authUser);
       setMessages((prev) =>
         prev.filter((msg) => String(msg.id) !== String(messageId))
       );
-
-      notify.success(
-        lang === "ja"
-          ? "あなたの画面からメッセージを削除しました"
-          : lang === "en"
-          ? "Message deleted for you"
-          : "Pesan dihapus untuk saya"
-      );
+      notify.success(t.deletedMe);
     }
   };
 
@@ -233,6 +281,7 @@ export function useChat(ticketId: number | string | undefined) {
     setEditContent,
     updating,
     loadMessages,
+    refetchMessages,
     handleSendMessage,
     handleKeyDown,
     startEditing,

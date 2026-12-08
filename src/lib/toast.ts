@@ -55,6 +55,7 @@ const commonMessageMap: Array<{
   {
     patterns: [
       /^logout\s*(berhasil|successful|sukses)\.?$/i,
+      /^logged out successfully\.?$/i,
       /^berhasil keluar akun\.?$/i,
     ],
     translations: {
@@ -101,7 +102,6 @@ export function translateToastText(raw?: string): string {
   if (!raw) return "";
   const trimmed = raw.trim();
   const lang = getActiveLanguage();
-
   for (const entry of commonMessageMap) {
     if (entry.patterns.some((rx) => rx.test(trimmed))) {
       return entry.translations[lang];
@@ -141,6 +141,10 @@ const variantStyles: Record<
   },
 };
 
+// Mencegah notifikasi identik muncul ganda dalam rentang waktu singkat
+const recentToastTimestamps = new Map<string, number>();
+const DEDUPE_WINDOW_MS = 1500;
+
 function renderPillToast(
   variant: ToastVariant,
   message: string,
@@ -153,6 +157,15 @@ function renderPillToast(
   const translatedDesc = description
     ? translateToastText(description)
     : undefined;
+
+  const dedupeKey = `${variant}:${translatedMsg}:${translatedDesc || ""}`;
+  const now = Date.now();
+  const lastShown = recentToastTimestamps.get(dedupeKey);
+  if (lastShown && now - lastShown < DEDUPE_WINDOW_MS) {
+    return dedupeKey;
+  }
+  recentToastTimestamps.set(dedupeKey, now);
+
   const { Icon, iconBadgeClass } = variantStyles[variant];
 
   return toast.custom(
@@ -179,7 +192,7 @@ function renderPillToast(
             "div",
             {
               className:
-                "font-bold text-sm text-[#083344] dark:text-[#f0f9ff] truncate",
+                "font-bold text-sm text-[#0c4a6e] dark:text-[#f0f9ff] truncate",
             },
             title
           ),
@@ -187,7 +200,7 @@ function renderPillToast(
             "div",
             {
               className:
-                "font-medium text-xs text-[#0e4a67] dark:text-[#bae6fd] break-words",
+                "font-medium text-xs text-[#0369a1] dark:text-[#bae6fd] break-words",
             },
             translatedMsg
           ),
@@ -196,7 +209,7 @@ function renderPillToast(
               "div",
               {
                 className:
-                  "text-[11px] text-[#155e75] dark:text-[#7dd3fc] mt-0.5 break-words",
+                  "text-[11px] text-[#0284c7] dark:text-[#7dd3fc] mt-0.5 break-words",
               },
               translatedDesc
             )
@@ -210,10 +223,13 @@ function renderPillToast(
             className:
               "ml-1 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold text-[#0b4a68] dark:text-[#e0f2fe] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0",
           },
-          "✕"
+          "X"
         )
       ),
-    opts
+    {
+      id: dedupeKey,
+      ...opts,
+    }
   );
 }
 
@@ -223,19 +239,21 @@ export const notify = {
     description?: string,
     opts?: Parameters<typeof toast.custom>[1]
   ) => renderPillToast("success", message, description, opts),
-
   information: (
     message: string,
     description?: string,
     opts?: Parameters<typeof toast.custom>[1]
   ) => renderPillToast("info", message, description, opts),
-
+  info: (
+    message: string,
+    description?: string,
+    opts?: Parameters<typeof toast.custom>[1]
+  ) => renderPillToast("info", message, description, opts),
   warning: (
     message: string,
     description?: string,
     opts?: Parameters<typeof toast.custom>[1]
   ) => renderPillToast("warning", message, description, opts),
-
   error: (
     message: string,
     description?: string,

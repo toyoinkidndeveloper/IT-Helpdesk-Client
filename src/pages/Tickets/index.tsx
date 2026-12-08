@@ -13,12 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Search, Eye, RefreshCw, Trash2, Download } from "lucide-react";
-import {
-  getTickets,
-  deleteTicket,
-  type Ticket,
-} from "@/services/api/tickets";
+import { Search, Eye, RefreshCw, Download } from "lucide-react";
+import { getTickets, type Ticket } from "@/services/api/tickets";
 import { notify } from "@/lib/toast";
 import { format } from "date-fns";
 import {
@@ -179,36 +175,46 @@ export default function Tickets() {
   const { language } = useLanguage();
   const currentLang = (language || "id") as "id" | "en" | "ja";
   const tx = ticketsDict[currentLang] || ticketsDict.en;
-  const authUser = useAppSelector((state: RootState) => state.authUser?.user);
 
+  const authUser = useAppSelector((state: RootState) => state.authUser?.user);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [filteredTickets, setFilteredTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState<string | number | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
-  const fetchTickets = async () => {
-    setLoading(true);
+  const fetchTickets = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getTickets();
       setTickets(Array.isArray(data) ? data : []);
     } catch (err: any) {
       console.error(err);
-      notify.error(
-        err.message || "Failed to fetch tickets from database server"
-      );
+      if (!silent) {
+        notify.error(
+          err.message || "Failed to fetch tickets from database server"
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchTickets();
+
+    const handleSync = () => fetchTickets(true);
+    window.addEventListener("tickets-updated", handleSync);
+    window.addEventListener("storage", handleSync);
+    return () => {
+      window.removeEventListener("tickets-updated", handleSync);
+      window.removeEventListener("storage", handleSync);
+    };
   }, []);
 
   useEffect(() => {
     let result = [...tickets];
+
     if (statusFilter !== "ALL") {
       const targetStatus = statusFilter.toUpperCase().replace(/_/g, " ");
       result = result.filter(
@@ -218,11 +224,13 @@ export default function Tickets() {
             .replace(/_/g, " ") === targetStatus
       );
     }
+
     if (search.trim()) {
       const lower = search.toLowerCase();
       result = result.filter(
         (t) =>
-          (t.ticketNumber && t.ticketNumber.toLowerCase().includes(lower)) ||
+          (t.ticketNumber &&
+            t.ticketNumber.toLowerCase().includes(lower)) ||
           (t.title && t.title.toLowerCase().includes(lower)) ||
           (t.requester?.fullName &&
             t.requester.fullName.toLowerCase().includes(lower)) ||
@@ -230,32 +238,9 @@ export default function Tickets() {
             t.requester.username.toLowerCase().includes(lower))
       );
     }
+
     setFilteredTickets(result);
   }, [tickets, search, statusFilter]);
-
-  const handleDeleteTicket = async (ticket: Ticket) => {
-    const label = ticket.ticketNumber || `TKT-${ticket.id}`;
-    if (
-      !window.confirm(
-        `Apakah Anda yakin ingin menghapus tiket ${label} secara permanen?`
-      )
-    ) {
-      return;
-    }
-
-    setDeletingId(ticket.id);
-    try {
-      await deleteTicket(ticket.id);
-      setTickets((prev) =>
-        prev.filter((item) => String(item.id) !== String(ticket.id))
-      );
-      notify.success(`Tiket ${label} berhasil dihapus permanen`);
-    } catch (err: any) {
-      notify.error(err.message || "Gagal menghapus tiket");
-    } finally {
-      setDeletingId(null);
-    }
-  };
 
   const formatStatusText = (status: string) => {
     const clean = String(status || "")
@@ -296,15 +281,15 @@ export default function Tickets() {
       description: t.description || "-",
       category:
         typeof t.category === "object"
-          ? t.category?.name || "-"
+          ? t.category?.name || ""
           : t.categoryName || "-",
       subCategory:
         typeof t.subCategory === "object"
-          ? t.subCategory?.name || "-"
+          ? t.subCategory?.name || ""
           : t.subCategoryName || "-",
       department:
         typeof t.department === "object"
-          ? t.department?.name || "-"
+          ? t.department?.name || ""
           : t.requester?.department?.name || "-",
       requester: t.requester?.fullName || t.requester?.username || "-",
       requesterEmail: t.requester?.email || "-",
@@ -470,7 +455,7 @@ export default function Tickets() {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchTickets}
+              onClick={() => fetchTickets(false)}
               disabled={loading}
               className="rounded-xl gap-2 text-xs font-semibold cursor-pointer"
             >
@@ -550,7 +535,6 @@ export default function Tickets() {
                     </TableHead>
                   </TableRow>
                 </TableHeader>
-
                 <TableBody className="text-left">
                   {loading ? (
                     <TableRow>
@@ -614,16 +598,6 @@ export default function Tickets() {
                               }
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Ticket"
-                              disabled={deletingId === ticket.id}
-                              className="h-8 w-8 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                              onClick={() => handleDeleteTicket(ticket)}
-                            >
-                              <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
                         </TableCell>

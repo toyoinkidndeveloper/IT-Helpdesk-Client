@@ -51,6 +51,7 @@ export default function PopoverProfile() {
     email?: string;
     department?: string;
   } | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const syncProfileAndAvatar = useCallback(() => {
     try {
@@ -93,11 +94,9 @@ export default function PopoverProfile() {
 
   useEffect(() => {
     syncProfileAndAvatar();
-
     window.addEventListener("storage", syncProfileAndAvatar);
     window.addEventListener("profile-avatar-updated", syncProfileAndAvatar);
     window.addEventListener("profile-data-updated", syncProfileAndAvatar);
-
     return () => {
       window.removeEventListener("storage", syncProfileAndAvatar);
       window.removeEventListener("profile-avatar-updated", syncProfileAndAvatar);
@@ -177,6 +176,8 @@ export default function PopoverProfile() {
   };
 
   const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
       setActiveAvatar(null);
       setSavedProfile(null);
@@ -186,7 +187,9 @@ export default function PopoverProfile() {
       localStorage.removeItem("dms-qa-dept");
       navigate("/");
     } catch (err: any) {
-      notify.error(err.message || "Logout failed");
+      notify.error(err?.message || "Logout failed");
+    } finally {
+      setIsLoggingOut(false);
     }
   };
 
@@ -214,6 +217,7 @@ export default function PopoverProfile() {
           <ChevronDown className="h-3 w-3 opacity-50 flex-shrink-0" />
         </Button>
       </PopoverTrigger>
+
       <PopoverContent
         align="end"
         className="w-56 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl"
@@ -238,8 +242,9 @@ export default function PopoverProfile() {
           </Button>
           <Button
             variant="ghost"
+            disabled={isLoggingOut}
             onClick={handleLogout}
-            className="w-full h-9 justify-start text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer"
+            className="w-full h-9 justify-start text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl cursor-pointer disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5 mr-2 text-red-400" />
             {text.logout}

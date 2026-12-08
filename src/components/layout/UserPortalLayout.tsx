@@ -55,29 +55,31 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-foreground flex flex-col justify-between w-full overflow-x-hidden font-sans">
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-foreground flex flex-col justify-between w-full overflow-x-hidden font-sans">
       {/* FIXED TOP NAVBAR */}
       <header className="sticky top-0 z-40 w-full border-b bg-white dark:bg-slate-900 shadow-[0px_1px_3px_rgba(0,0,0,0.02)] border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
           {/* SISI KIRI: LOGO & MENU UTAMA */}
-          <div className="flex items-center gap-2 sm:gap-6 min-w-0 mr-auto">
+          <div className="flex items-center gap-1.5 sm:gap-6 min-w-0">
             <Link
               to={homePath}
-              className="flex items-center gap-1.5 font-bold text-sm sm:text-base text-slate-800 dark:text-white flex-shrink-0"
+              className="flex items-center gap-1.5 font-bold text-sm sm:text-base text-slate-800 dark:text-white shrink-0"
             >
               <img
                 src="/pwa-192x192.png"
                 alt="IT Helpdesk"
-                className="h-6 w-auto object-contain sm:h-7"
+                className="h-6 w-6 object-contain sm:h-7 sm:w-7 shrink-0"
               />
-              <span className="hidden xs:inline">IT Portal</span>
+              <span className="hidden xs:inline sm:inline truncate">
+                IT Portal
+              </span>
             </Link>
 
-            <nav className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4 font-medium shrink-0">
+            <nav className="flex items-center gap-0.5 sm:gap-2 sm:ml-2 font-medium shrink-0">
               <Link to={homePath}>
                 <Button
                   variant="ghost"
-                  className="h-8 sm:h-9 px-2 sm:px-3 gap-1.5 text-[12px] sm:text-sm text-zinc-600 dark:text-zinc-300 font-bold hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer"
+                  className="h-8 sm:h-9 px-2 sm:px-3 gap-1.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 font-bold hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <Home className="h-4 w-4 shrink-0" />
                   <span className="hidden sm:inline">{navText.home}</span>
@@ -87,7 +89,7 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
               <Link to="/portal/tickets">
                 <Button
                   variant="ghost"
-                  className="h-8 sm:h-9 px-2 sm:px-3 gap-1.5 text-[12px] sm:text-sm text-zinc-600 dark:text-zinc-300 font-bold hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer"
+                  className="h-8 sm:h-9 px-2 sm:px-3 gap-1.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 font-bold hover:bg-slate-100/80 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <Ticket className="h-4 w-4 shrink-0" />
                   <span className="hidden sm:inline">{navText.tickets}</span>
@@ -97,11 +99,11 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
           </div>
 
           {/* SISI KANAN: PANEL KONTROL */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-4">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all border border-zinc-200 dark:border-zinc-700 h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center cursor-pointer shadow-2xs"
+              className="rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-all border border-zinc-200 dark:border-zinc-700 h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center cursor-pointer shadow-2xs shrink-0"
               title={theme === "dark" ? "Light Mode" : "Dark Mode"}
             >
               {theme === "dark" ? (
@@ -111,11 +113,11 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
               )}
             </button>
 
-            <div className="scale-90 sm:scale-100 origin-center">
+            <div className="scale-90 sm:scale-100 origin-center shrink-0">
               <LanguageSwitcher />
             </div>
 
-            <div className="scale-95 sm:scale-100">
+            <div className="scale-90 sm:scale-100 origin-center shrink-0">
               <NotificationDropdown />
             </div>
 
@@ -125,8 +127,8 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
       </header>
 
       {/* BODY KONTEN UTAMA */}
-      <main className="w-full flex-1 flex flex-col justify-center items-center py-6 sm:py-12 px-4 bg-slate-50 dark:bg-slate-950">
-        <div className="w-full max-w-7xl mx-auto flex flex-col items-center">
+      <main className="w-full min-w-0 flex-1 flex flex-col justify-start items-center py-4 sm:py-8 px-3 sm:px-6 bg-slate-50 dark:bg-slate-950">
+        <div className="w-full min-w-0 max-w-7xl mx-auto flex flex-col items-stretch">
           {children}
         </div>
       </main>

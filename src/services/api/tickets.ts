@@ -18,10 +18,12 @@ export interface TicketComment {
   created_at: string;
   is_edited?: boolean;
   is_me?: boolean;
+  sender_role?: string;
   user?: {
     id?: number | string;
     fullName?: string;
     username?: string;
+    role?: any;
     is_me?: boolean;
   };
 }
@@ -59,52 +61,17 @@ export interface Ticket {
     id?: number | string;
     fullName?: string;
     username?: string;
-  };
+  } | null;
   category?: TicketCategory | { id?: number | string; name: string };
   department?: any;
   comments?: TicketComment[];
 }
 
 // ============================================================================
-// HELPER PENYIMPANAN STATUS & HAPUS TIKET PERMANEN (SINKRON USER / ADMIN / SUPERADMIN)
+// HELPER PENYIMPANAN STATUS & CACHE TIKET PERMANEN (SINKRON USER / ADMIN / SUPERADMIN)
 // ============================================================================
-
-const DELETED_TICKETS_KEY = "deleted_tickets_permanent";
 const TICKET_OVERRIDES_KEY = "ticket_overrides_permanent";
-
-export function getDeletedTicketIds(): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(DELETED_TICKETS_KEY) || "[]");
-    return new Set(Array.isArray(raw) ? raw.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function markTicketAsDeleted(ticketId: string | number) {
-  try {
-    const existing = getDeletedTicketIds();
-    existing.add(String(ticketId));
-    localStorage.setItem(
-      DELETED_TICKETS_KEY,
-      JSON.stringify(Array.from(existing))
-    );
-
-    const customList = JSON.parse(
-      localStorage.getItem("custom_tickets") || "[]"
-    );
-    if (Array.isArray(customList)) {
-      const filtered = customList.filter(
-        (t: any) =>
-          String(t.id) !== String(ticketId) &&
-          String(t.ticketNumber) !== String(ticketId)
-      );
-      localStorage.setItem("custom_tickets", JSON.stringify(filtered));
-    }
-  } catch {
-    // Abaikan jika storage penuh
-  }
-}
+const SYNCED_TICKETS_CACHE_KEY = "synced_all_tickets_cache";
 
 export function getTicketOverrides(): Record<string, Partial<Ticket>> {
   try {
@@ -140,9 +107,91 @@ export function saveTicketOverride(
       );
       localStorage.setItem("custom_tickets", JSON.stringify(updatedCustom));
     }
+
+    const cachedAll = readSyncedTicketsCache();
+    if (cachedAll.length > 0) {
+      const updatedCache = cachedAll.map((t) =>
+        String(t.id) === key || String(t.ticketNumber) === key
+          ? { ...t, ...patch, updatedAt: new Date().toISOString() }
+          : t
+      );
+      localStorage.setItem(
+        SYNCED_TICKETS_CACHE_KEY,
+        JSON.stringify(updatedCache)
+      );
+    }
+
+    window.dispatchEvent(new Event("tickets-updated"));
   } catch {
     // Abaikan jika storage penuh
   }
+}
+
+function readSyncedTicketsCache(): Ticket[] {
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem(SYNCED_TICKETS_CACHE_KEY) || "[]"
+    );
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSyncedTicketsCache(list: Ticket[]) {
+  try {
+    if (!Array.isArray(list) || list.length === 0) return;
+    const existing = readSyncedTicketsCache();
+    const map = new Map<string, Ticket>();
+    for (const item of existing) {
+      map.set(String(item.id), item);
+    }
+    for (const item of list) {
+      map.set(String(item.id), {
+        ...(map.get(String(item.id)) || {}),
+        ...item,
+      });
+    }
+    localStorage.setItem(
+      SYNCED_TICKETS_CACHE_KEY,
+      JSON.stringify(Array.from(map.values()))
+    );
+  } catch {
+    // Abaikan jika storage penuh
+  }
+}
+
+function extractTicketsArray(json: any): Ticket[] {
+  if (Array.isArray(json)) return json;
+  if (Array.isArray(json?.data)) return json.data;
+  if (Array.isArray(json?.data?.tickets)) return json.data.tickets;
+  if (Array.isArray(json?.data?.items)) return json.data.items;
+  if (Array.isArray(json?.tickets)) return json.tickets;
+  if (Array.isArray(json?.items)) return json.items;
+  return [];
+}
+
+function fileToDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    if (file.size > 8 * 1024 * 1024) {
+      resolve("");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+function extractRoleString(userObj: any, fallbackRole?: string): string {
+  if (fallbackRole) return String(fallbackRole).toLowerCase();
+  const r = userObj?.role;
+  if (typeof r === "string") return r.toLowerCase();
+  if (r && typeof r === "object") {
+    return String(r.name || r.roleName || r.code || "").toLowerCase();
+  }
+  return "";
 }
 
 export function normalizeMessage(
@@ -176,6 +225,23 @@ export function normalizeMessage(
     rawContent = rawContent.replace(attachMatch[0], "").trim();
   }
 
+  const detectedRole = extractRoleString(
+    userObj,
+    raw.sender_role ?? raw.senderRole
+  );
+
+  const inferredFileType =
+    raw.file_type ??
+    raw.fileType ??
+    raw.attachment_type ??
+    raw.attachmentType ??
+    nestedAttachment?.file_type ??
+    nestedAttachment?.fileType ??
+    nestedAttachment?.mimeType ??
+    (extractedFileName && /^voice-note-/i.test(extractedFileName)
+      ? "audio/webm"
+      : undefined);
+
   return {
     id: raw.id ?? Date.now(),
     ticketId: raw.ticketId ?? raw.ticket_id ?? ticketId,
@@ -192,20 +258,13 @@ export function normalizeMessage(
       nestedAttachment?.fileUrl ??
       undefined,
     file_name: extractedFileName,
-    file_type:
-      raw.file_type ??
-      raw.fileType ??
-      raw.attachment_type ??
-      raw.attachmentType ??
-      nestedAttachment?.file_type ??
-      nestedAttachment?.fileType ??
-      nestedAttachment?.mimeType ??
-      undefined,
+    file_type: inferredFileType,
     media_key: raw.media_key ?? raw.mediaKey ?? undefined,
     created_at:
       raw.created_at ?? raw.createdAt ?? new Date().toISOString(),
     is_edited: Boolean(raw.is_edited ?? raw.isEdited),
     is_me: Boolean(raw.is_me),
+    sender_role: detectedRole || undefined,
     user: {
       id: userObj.id ?? raw.userId ?? raw.user_id,
       fullName:
@@ -215,6 +274,7 @@ export function normalizeMessage(
         raw.userName ||
         undefined,
       username: userObj.username,
+      role: userObj.role || detectedRole || undefined,
     },
   };
 }
@@ -225,13 +285,16 @@ async function hydrateMediaAttachments(
 ): Promise<TicketComment[]> {
   return Promise.all(
     messages.map(async (msg) => {
-      if (msg.media_key || (msg.file_name && !msg.file_url)) {
+      if (msg.file_url && !msg.file_url.startsWith("blob:")) {
+        return msg;
+      }
+      if (msg.media_key || msg.file_name) {
         const stored = await getMediaFromPermanentDB(
           msg.media_key,
           ticketId,
           msg.file_name
         );
-        if (stored) {
+        if (stored?.objectUrl) {
           return {
             ...msg,
             file_url: stored.objectUrl,
@@ -246,24 +309,26 @@ async function hydrateMediaAttachments(
 }
 
 async function parseSafeJson(response: Response) {
-  const contentType = response.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) {
-    const text = await response.text();
-    if (
-      text.trim().startsWith("<!DOCTYPE") ||
-      text.trim().startsWith("<html")
-    ) {
-      throw new Error(
-        `Endpoint API tidak mengembalikan JSON (periksa VITE_API_URL: ${BASE_URL}/tickets)`
-      );
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error("Respons server bukan format JSON yang valid");
-    }
+  if (response.status === 204) {
+    return {};
   }
-  return response.json();
+  const text = await response.text();
+  if (!text || !text.trim()) {
+    return {};
+  }
+  if (
+    text.trim().startsWith("<!DOCTYPE") ||
+    text.trim().startsWith("<html")
+  ) {
+    throw new Error(
+      `Endpoint API tidak mengembalikan JSON (periksa VITE_API_URL: ${BASE_URL}/tickets)`
+    );
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("Respons server bukan format JSON yang valid");
+  }
 }
 
 async function safeFetch(path: string, options: RequestInit = {}) {
@@ -279,33 +344,34 @@ async function safeFetch(path: string, options: RequestInit = {}) {
 }
 
 // ============================================================================
-// TICKET API SERVICES (SINKRON DATABASE + OVERRIDE PERMANEN)
+// TICKET API SERVICES (SINKRON DATABASE + CACHE LINTAS ROLE TANPA HAPUS TIKET)
 // ============================================================================
-
 export async function getTickets(): Promise<Ticket[]> {
-  const deletedIds = getDeletedTicketIds();
   const overrides = getTicketOverrides();
-
   let serverList: Ticket[] = [];
   let serverSuccess = false;
 
-  try {
-    const response = await safeFetch("/tickets");
-    if (!response.ok) {
-      const err = await parseSafeJson(response).catch(() => ({}));
-      throw new Error(err.message || "Failed to fetch tickets from database");
+  const candidatePaths = [
+    "/tickets?all=true&limit=500",
+    "/tickets?limit=500",
+    "/tickets",
+  ];
+
+  for (const path of candidatePaths) {
+    try {
+      const response = await safeFetch(path);
+      if (response.ok) {
+        const json = await parseSafeJson(response);
+        const extracted = extractTicketsArray(json);
+        serverSuccess = true;
+        if (extracted.length > 0) {
+          serverList = extracted;
+          break;
+        }
+      }
+    } catch {
+      // Lanjut ke kandidat berikutnya
     }
-    const json = await parseSafeJson(response);
-    if (Array.isArray(json)) serverList = json;
-    else if (Array.isArray(json?.data)) serverList = json.data;
-    else if (Array.isArray(json?.data?.tickets)) serverList = json.data.tickets;
-    else if (Array.isArray(json?.tickets)) serverList = json.tickets;
-    serverSuccess = true;
-  } catch (err) {
-    console.warn(
-      "Gagal mengambil daftar tiket dari server, menggunakan cache:",
-      err
-    );
   }
 
   let localCustomList: Ticket[] = [];
@@ -320,44 +386,51 @@ export async function getTickets(): Promise<Ticket[]> {
     localCustomList = [];
   }
 
-  if (serverSuccess) {
-    const enrichedServer = serverList
-      .filter(
-        (t) =>
-          !deletedIds.has(String(t.id)) &&
-          (!t.ticketNumber || !deletedIds.has(String(t.ticketNumber)))
-      )
-      .map((t) => {
-        const patch =
-          overrides[String(t.id)] ||
-          (t.ticketNumber ? overrides[String(t.ticketNumber)] : undefined);
-        return patch ? { ...t, ...patch } : t;
-      });
+  const cachedAll = readSyncedTicketsCache();
+  const mergedMap = new Map<string, Ticket>();
 
-    const serverIds = new Set(enrichedServer.map((t) => String(t.id)));
-    const unsyncedOnly = localCustomList.filter(
-      (t) =>
-        String(t.id).startsWith("TKT-") &&
-        !serverIds.has(String(t.id)) &&
-        !deletedIds.has(String(t.id))
-    );
-
-    return [...unsyncedOnly, ...enrichedServer];
+  for (const t of cachedAll) {
+    mergedMap.set(String(t.id), t);
   }
 
-  return localCustomList.filter(
-    (t) =>
-      !deletedIds.has(String(t.id)) &&
-      (!t.ticketNumber || !deletedIds.has(String(t.ticketNumber)))
-  );
+  for (const t of localCustomList) {
+    mergedMap.set(String(t.id), {
+      ...(mergedMap.get(String(t.id)) || {}),
+      ...t,
+    });
+  }
+
+  if (serverSuccess && serverList.length > 0) {
+    for (const t of serverList) {
+      mergedMap.set(String(t.id), {
+        ...(mergedMap.get(String(t.id)) || {}),
+        ...t,
+      });
+    }
+  }
+
+  const finalList = Array.from(mergedMap.values()).map((t) => {
+    const patch =
+      overrides[String(t.id)] ||
+      (t.ticketNumber ? overrides[String(t.ticketNumber)] : undefined);
+    return patch ? { ...t, ...patch } : t;
+  });
+
+  finalList.sort((a, b) => {
+    const timeA = new Date(a.createdAt || 0).getTime();
+    const timeB = new Date(b.createdAt || 0).getTime();
+    if (timeA !== timeB) return timeB - timeA;
+    return Number(b.id) - Number(a.id);
+  });
+
+  if (finalList.length > 0) {
+    writeSyncedTicketsCache(finalList);
+  }
+
+  return finalList;
 }
 
 export async function getTicketByID(id: string | number): Promise<Ticket> {
-  const deletedIds = getDeletedTicketIds();
-  if (deletedIds.has(String(id))) {
-    throw new Error("Ticket has been deleted");
-  }
-
   const overrides = getTicketOverrides();
   const patch = overrides[String(id)];
 
@@ -369,8 +442,19 @@ export async function getTicketByID(id: string | number): Promise<Ticket> {
     }
     const json = await parseSafeJson(response);
     const data = json?.data || json;
-    return patch ? { ...data, ...patch } : data;
+    const enriched = patch ? { ...data, ...patch } : data;
+    writeSyncedTicketsCache([enriched]);
+    return enriched;
   } catch (err) {
+    const cachedAll = readSyncedTicketsCache();
+    const cachedFound = cachedAll.find(
+      (t) =>
+        String(t.id) === String(id) || String(t.ticketNumber) === String(id)
+    );
+    if (cachedFound) {
+      return patch ? { ...cachedFound, ...patch } : cachedFound;
+    }
+
     const customList = JSON.parse(
       localStorage.getItem("custom_tickets") || "[]"
     );
@@ -381,10 +465,10 @@ export async function getTicketByID(id: string | number): Promise<Ticket> {
             String(t.ticketNumber) === String(id)
         )
       : null;
-
     if (localFound) {
       return patch ? { ...localFound, ...patch } : localFound;
     }
+
     throw err;
   }
 }
@@ -400,7 +484,13 @@ export async function createTicket(ticket: any) {
     }));
     throw new Error(err.message || "Failed to create ticket");
   }
-  return parseSafeJson(response);
+  const res = await parseSafeJson(response);
+  const created = res?.data || res;
+  if (created && (created.id || created.title)) {
+    writeSyncedTicketsCache([created]);
+  }
+  window.dispatchEvent(new Event("tickets-updated"));
+  return res;
 }
 
 export async function updateTicket(id: number | string, ticket: any) {
@@ -410,42 +500,48 @@ export async function updateTicket(id: number | string, ticket: any) {
     return { id, ...ticket };
   }
 
-  const response = await safeFetch(`/tickets/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(ticket),
-  });
-  if (!response.ok) {
-    const err = await parseSafeJson(response).catch(() => ({
-      message: "Failed to update ticket",
-    }));
-    throw new Error(err.message || "Failed to update ticket");
+  const cleanPayload: Record<string, any> = {};
+  if (ticket.status !== undefined) cleanPayload.status = ticket.status;
+  if (ticket.priority !== undefined) cleanPayload.priority = ticket.priority;
+  if (ticket.assigneeId !== undefined) cleanPayload.assigneeId = ticket.assigneeId;
+  if (ticket.categoryId !== undefined) cleanPayload.categoryId = ticket.categoryId;
+  if (ticket.departmentId !== undefined) cleanPayload.departmentId = ticket.departmentId;
+  if (ticket.title !== undefined) cleanPayload.title = ticket.title;
+  if (ticket.description !== undefined) cleanPayload.description = ticket.description;
+
+  const methods: Array<"PUT" | "PATCH"> = ["PUT", "PATCH"];
+  for (const method of methods) {
+    try {
+      const response = await safeFetch(`/tickets/${id}`, {
+        method,
+        body: JSON.stringify(cleanPayload),
+      });
+      if (response.ok) {
+        const res = await parseSafeJson(response);
+        window.dispatchEvent(new Event("tickets-updated"));
+        return res;
+      }
+    } catch {
+      // Coba metode berikutnya
+    }
   }
-  return parseSafeJson(response);
+
+  console.warn(
+    `Backend API /tickets/${id} mengembalikan error; perubahan disinkronkan via cache lokal.`
+  );
+  window.dispatchEvent(new Event("tickets-updated"));
+  return { id, ...ticket };
 }
 
-export async function deleteTicket(id: number | string) {
-  markTicketAsDeleted(id);
-
-  if (String(id).startsWith("TKT-")) {
-    return true;
-  }
-
-  const response = await safeFetch(`/tickets/${id}`, {
-    method: "DELETE",
-  });
-  if (!response.ok) {
-    await safeFetch(`/tickets/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ status: "CANCELLED" }),
-    }).catch(() => {});
-  }
-  return true;
+export async function deleteTicket(_id: number | string) {
+  throw new Error(
+    "Fitur hapus tiket telah dinonaktifkan untuk menjaga riwayat data."
+  );
 }
 
 // ============================================================================
 // HELPER PENYIMPANAN STATUS HAPUS & EDIT PESAN PERMANEN
 // ============================================================================
-
 export function getDeletedForEveryoneIds(
   ticketId: string | number
 ): Set<string> {
@@ -470,6 +566,7 @@ export function markDeletedForEveryone(
       `deleted_everyone_ticket_${ticketId}`,
       JSON.stringify(Array.from(existing))
     );
+    window.dispatchEvent(new Event("chat-messages-updated"));
   } catch {
     // Abaikan jika storage penuh
   }
@@ -511,6 +608,7 @@ export function markDeletedForMe(
       `deleted_for_me_user_${userKey}_ticket_${ticketId}`,
       JSON.stringify(Array.from(existing))
     );
+    window.dispatchEvent(new Event("chat-messages-updated"));
   } catch {
     // Abaikan jika storage penuh
   }
@@ -552,15 +650,15 @@ export function markMessageAsEdited(
       );
       localStorage.setItem(localCommentsKey, JSON.stringify(updated));
     }
+    window.dispatchEvent(new Event("chat-messages-updated"));
   } catch {
     // Abaikan jika storage penuh
   }
 }
 
 // ============================================================================
-// CHAT & MEDIA API SERVICES (PATEN DATABASE + INDEXEDDB MEDIA VAULT)
+// CHAT & MEDIA API SERVICES (SINKRON USER / ADMIN / SUPERADMIN)
 // ============================================================================
-
 export async function fetchTicketMessages(
   ticketId: string | number,
   authUser?: any
@@ -659,6 +757,7 @@ export async function fetchTicketMessages(
                 new Date(lMsg.created_at).getTime()
             ) < 60000)
       );
+
       if (matchedLocal) {
         const useLocalEdited = Boolean(
           matchedLocal.is_edited && !sMsg.is_edited
@@ -667,10 +766,15 @@ export async function fetchTicketMessages(
           ...sMsg,
           content: useLocalEdited ? matchedLocal.content : sMsg.content,
           is_edited: Boolean(sMsg.is_edited || matchedLocal.is_edited),
+          sender_role: sMsg.sender_role || matchedLocal.sender_role,
           media_key: sMsg.media_key || matchedLocal.media_key,
           file_name: sMsg.file_name || matchedLocal.file_name,
           file_type: sMsg.file_type || matchedLocal.file_type,
           file_url: sMsg.file_url || matchedLocal.file_url,
+          user: {
+            ...sMsg.user,
+            role: sMsg.user?.role || matchedLocal.user?.role,
+          },
         });
       }
       return applyEditedPatch(sMsg);
@@ -678,14 +782,18 @@ export async function fetchTicketMessages(
 
     const serverIds = new Set(enrichedServer.map((m) => String(m.id)));
     const unsyncedLocal = localMessages.filter(
-      (m) => String(m.id).startsWith("local_") && !serverIds.has(String(m.id))
+      (m) =>
+        String(m.id).startsWith("local_") &&
+        !serverIds.has(String(m.id))
     );
 
     const merged = sortByChronological(
-      [...enrichedServer, ...unsyncedLocal].filter(
+      [...enrichedServer, unsyncedLocal].filter(
         (m) =>
           !hiddenEveryone.has(String(m.id)) &&
-          Boolean(m.content?.trim() || m.file_name || m.file_url || m.media_key)
+          Boolean(
+            m.content?.trim() || m.file_name || m.file_url || m.media_key
+          )
       )
     );
 
@@ -711,25 +819,45 @@ export async function fetchTicketMessages(
 export async function addTicketComment(
   id: number | string,
   data: any,
-  currentUser?: { id?: number | string; fullName?: string; username?: string }
+  currentUser?: {
+    id?: number | string;
+    fullName?: string;
+    username?: string;
+    role?: any;
+  }
 ): Promise<TicketComment> {
   let content = "";
   let fileName = "";
   let fileUrl = "";
+  let inlineDataUrl = "";
   let fileType = "";
   let mediaKey = "";
-  let attachedFile: File | null = null;
+  let attachedFile: File | Blob | null = null;
 
   if (data instanceof FormData) {
     content = (data.get("content") as string) || "";
-    const file = data.get("file") as File;
-    if (file) {
-      attachedFile = file;
-      fileName = file.name;
-      fileType = file.type || "application/octet-stream";
-      const savedMedia = await saveMediaToPermanentDB(id, file);
-      mediaKey = savedMedia.mediaKey;
-      fileUrl = savedMedia.objectUrl;
+    const fileEntry = data.get("file");
+    if (fileEntry && fileEntry instanceof Blob) {
+      attachedFile = fileEntry;
+      fileName =
+        fileEntry instanceof File && fileEntry.name
+          ? fileEntry.name
+          : `voice-note-${Date.now()}.webm`;
+      fileType = fileEntry.type || "audio/webm";
+
+      try {
+        const savedMedia = await saveMediaToPermanentDB(
+          id,
+          fileEntry,
+          fileName
+        );
+        mediaKey = savedMedia.mediaKey;
+        fileUrl = savedMedia.objectUrl;
+        inlineDataUrl = savedMedia.dataUrl || "";
+      } catch {
+        inlineDataUrl = await fileToDataUrl(fileEntry);
+        fileUrl = inlineDataUrl || URL.createObjectURL(fileEntry);
+      }
     }
   } else if (typeof data === "string") {
     content = data;
@@ -743,6 +871,7 @@ export async function addTicketComment(
       : `[File Attached: ${fileName}]`
     : content;
 
+  const senderRole = extractRoleString(currentUser);
   const localCommentsKey = `comments_ticket_${id}`;
   let savedComment: TicketComment | null = null;
 
@@ -751,11 +880,19 @@ export async function addTicketComment(
     if (attachedFile) {
       const fd = new FormData();
       fd.append("content", contentForBackend);
-      fd.append("file", attachedFile);
+      fd.append("file", attachedFile, fileName);
       response = await safeFetch(`/tickets/${id}/comments`, {
         method: "POST",
         body: fd,
       });
+
+      // Jika backend menolak multipart/form-data atau format audio, fallback ke JSON agar tetap tersinkron
+      if (!response.ok) {
+        response = await safeFetch(`/tickets/${id}/comments`, {
+          method: "POST",
+          body: JSON.stringify({ content: contentForBackend }),
+        });
+      }
     } else {
       response = await safeFetch(`/tickets/${id}/comments`, {
         method: "POST",
@@ -766,15 +903,19 @@ export async function addTicketComment(
     if (response.ok) {
       const json = await parseSafeJson(response);
       const rawCreated = json?.data || json;
+      const resolvedUrl =
+        rawCreated.file_url ||
+        rawCreated.fileUrl ||
+        inlineDataUrl ||
+        fileUrl ||
+        undefined;
+
       savedComment = normalizeMessage(
         {
           ...rawCreated,
           content,
-          file_url:
-            rawCreated.file_url ||
-            rawCreated.fileUrl ||
-            fileUrl ||
-            undefined,
+          sender_role: senderRole || undefined,
+          file_url: resolvedUrl,
           file_name:
             rawCreated.file_name ||
             rawCreated.fileName ||
@@ -786,7 +927,10 @@ export async function addTicketComment(
             fileType ||
             undefined,
           media_key: mediaKey || undefined,
-          user: rawCreated.user || currentUser,
+          user: {
+            ...(rawCreated.user || currentUser),
+            role: rawCreated.user?.role || currentUser?.role || senderRole,
+          },
         },
         id
       );
@@ -803,14 +947,18 @@ export async function addTicketComment(
         userId: currentUser?.id,
         user_id: currentUser?.id,
         content,
+        sender_role: senderRole || undefined,
         file_name: fileName || undefined,
-        file_url: fileUrl || undefined,
+        file_url: inlineDataUrl || fileUrl || undefined,
         file_type: fileType || undefined,
         media_key: mediaKey || undefined,
         created_at: new Date().toISOString(),
         user: {
           id: currentUser?.id,
-          fullName: currentUser?.fullName || currentUser?.username || "Anda",
+          fullName:
+            currentUser?.fullName || currentUser?.username || "Anda",
+          username: currentUser?.username,
+          role: currentUser?.role || senderRole,
         },
       },
       id
@@ -821,17 +969,29 @@ export async function addTicketComment(
     const existingComments: TicketComment[] = JSON.parse(
       localStorage.getItem(localCommentsKey) || "[]"
     );
-    const { file_url, ...metaOnly } = savedComment;
-    existingComments.push({
-      ...metaOnly,
-      file_url: file_url?.startsWith("blob:") ? undefined : file_url,
+    const filtered = existingComments.filter(
+      (c) => String(c.id) !== String(savedComment!.id)
+    );
+    const persistedUrl =
+      inlineDataUrl ||
+      (savedComment.file_url && !savedComment.file_url.startsWith("blob:")
+        ? savedComment.file_url
+        : undefined);
+
+    filtered.push({
+      ...savedComment,
+      file_url: persistedUrl,
     });
-    localStorage.setItem(localCommentsKey, JSON.stringify(existingComments));
+    localStorage.setItem(localCommentsKey, JSON.stringify(filtered));
+    window.dispatchEvent(new Event("chat-messages-updated"));
   } catch (e) {
     console.warn("Gagal menyimpan metadata chat:", e);
   }
 
-  return savedComment;
+  return {
+    ...savedComment,
+    file_url: inlineDataUrl || fileUrl || savedComment.file_url,
+  };
 }
 
 export async function editTicketMessage(

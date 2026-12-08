@@ -708,112 +708,21 @@ export async function fetchTicketMessages(
   }
 
   let serverMessages: TicketComment[] = [];
-  let fetchedFromServer = false;
 
   try {
-    const response = await safeFetch(`/tickets/${ticketId}/messages`);
-    if (response.ok) {
-      const json = await parseSafeJson(response);
-      const list = Array.isArray(json)
-        ? json
-        : Array.isArray(json?.data)
-        ? json.data
-        : [];
-      serverMessages = list.map((m: any) =>
+    const ticketDetail = await getTicketByID(ticketId);
+    const rawComments =
+      ticketDetail?.comments || (ticketDetail as any)?.messages || [];
+    if (Array.isArray(rawComments)) {
+      serverMessages = rawComments.map((m: any) =>
         applyEditedPatch(normalizeMessage(m, ticketId))
       );
-      fetchedFromServer = true;
     }
-  } catch {
-    // Lanjut cek endpoint detail tiket
+  } catch (err) {
+    console.warn("Gagal memuat pesan dari server:", err);
   }
 
-  if (!fetchedFromServer) {
-    try {
-      const ticketDetail = await getTicketByID(ticketId);
-      const rawComments =
-        ticketDetail?.comments || (ticketDetail as any)?.messages || [];
-      if (Array.isArray(rawComments)) {
-        serverMessages = rawComments.map((m: any) =>
-          applyEditedPatch(normalizeMessage(m, ticketId))
-        );
-        fetchedFromServer = true;
-      }
-    } catch (err) {
-      console.warn("Gagal memuat pesan dari server, memakai cache lokal:", err);
-    }
-  }
-
-  if (fetchedFromServer) {
-    const enrichedServer = serverMessages.map((sMsg) => {
-      const matchedLocal = localMessages.find(
-        (lMsg) =>
-          String(lMsg.id) === String(sMsg.id) ||
-          (sMsg.file_name &&
-            lMsg.file_name &&
-            sMsg.file_name === lMsg.file_name &&
-            Math.abs(
-              new Date(sMsg.created_at).getTime() -
-                new Date(lMsg.created_at).getTime()
-            ) < 60000)
-      );
-
-      if (matchedLocal) {
-        const useLocalEdited = Boolean(
-          matchedLocal.is_edited && !sMsg.is_edited
-        );
-        return applyEditedPatch({
-          ...sMsg,
-          content: useLocalEdited ? matchedLocal.content : sMsg.content,
-          is_edited: Boolean(sMsg.is_edited || matchedLocal.is_edited),
-          sender_role: sMsg.sender_role || matchedLocal.sender_role,
-          media_key: sMsg.media_key || matchedLocal.media_key,
-          file_name: sMsg.file_name || matchedLocal.file_name,
-          file_type: sMsg.file_type || matchedLocal.file_type,
-          file_url: sMsg.file_url || matchedLocal.file_url,
-          user: {
-            ...sMsg.user,
-            role: sMsg.user?.role || matchedLocal.user?.role,
-          },
-        });
-      }
-      return applyEditedPatch(sMsg);
-    });
-
-    const serverIds = new Set(enrichedServer.map((m) => String(m.id)));
-    const unsyncedLocal = localMessages.filter(
-      (m) =>
-        String(m.id).startsWith("local_") &&
-        !serverIds.has(String(m.id))
-    );
-
-    const merged = sortByChronological(
-      [...enrichedServer, unsyncedLocal].filter(
-        (m) =>
-          !hiddenEveryone.has(String(m.id)) &&
-          Boolean(
-            m.content?.trim() || m.file_name || m.file_url || m.media_key
-          )
-      )
-    );
-
-    try {
-      const lightweightMeta = merged.map(({ file_url, ...rest }) => ({
-        ...rest,
-        file_url: file_url?.startsWith("blob:") ? undefined : file_url,
-      }));
-      localStorage.setItem(localCommentsKey, JSON.stringify(lightweightMeta));
-    } catch {
-      // Abaikan jika penuh
-    }
-
-    return hydrateMediaAttachments(merged.filter(isVisible), ticketId);
-  }
-
-  return hydrateMediaAttachments(
-    sortByChronological(localMessages.filter(isVisible)),
-    ticketId
-  );
+  return sortByChronological(serverMessages.filter(isVisible));
 }
 
 export async function addTicketComment(
@@ -1048,17 +957,24 @@ export async function editTicketMessage(
   return { id: messageId, content, is_edited: true };
 }
 
-export async function deleteTicketMessage(messageId: number | string) {
+export async function deleteTicketMessage(
+  messageId: number | string,
+  ticketId?: number | string
+) {
   if (!String(messageId).startsWith("local_")) {
     try {
-      const response = await safeFetch(`/tickets/messages/${messageId}`, {
+      const path =
+        ticketId !== undefined
+          ? `/tickets/${ticketId}/comments/${messageId}`
+          : `/tickets/messages/${messageId}`;
+      const response = await safeFetch(path, {
         method: "DELETE",
       });
       if (response.ok) {
         return true;
       }
     } catch (error) {
-      console.warn("Backend API delete gagal, fallback lokal:", error);
+      console.warn("Backend API delete gagal:", error);
     }
   }
   return true;

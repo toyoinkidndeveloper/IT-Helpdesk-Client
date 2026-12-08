@@ -270,32 +270,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const sortedMessages = useMemo(() => {
-    const filteredList = (Array.isArray(messages) ? messages : []).filter(
-      (msg: any) => {
-        if (!isStaffView && !isTicketTaken) {
-          const senderId = String(
-            msg.user_id || msg.userId || msg.user?.id || ""
-          );
-          const ownerId = String(requesterId ?? currentUserId ?? "");
-          if (ownerId && senderId) return senderId === ownerId;
-
-          const senderRole = String(
-            msg.sender_role ||
-              (typeof msg.user?.role === "object"
-                ? msg.user?.role?.name
-                : msg.user?.role) ||
-              ""
-          ).toLowerCase();
-          if (
-            senderRole.includes("admin") ||
-            senderRole.includes("superadmin")
-          ) {
-            return false;
-          }
-        }
-        return true;
-      }
-    );
+    const filteredList = Array.isArray(messages) ? messages : [];
 
     return [...filteredList].sort((a: any, b: any) => {
       const timeA = new Date(a.created_at || a.createdAt || 0).getTime();

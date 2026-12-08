@@ -459,11 +459,15 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     message.ticketId,
   ]);
 
+  const resolvedRawUrl =
+    rawExtractedUrl && rawExtractedUrl.startsWith("/")
+      ? `${getApiOrigin()}${rawExtractedUrl}`
+      : rawExtractedUrl;
   const fileUrl =
     hydratedUrl ||
-    (rawExtractedUrl && !rawExtractedUrl.startsWith("blob:")
-      ? rawExtractedUrl
-      : rawExtractedUrl);
+    (resolvedRawUrl && !resolvedRawUrl.startsWith("blob:")
+      ? resolvedRawUrl
+      : resolvedRawUrl);
   const fileType = hydratedType || rawFileType;
   const hasAttachment = Boolean(fileUrl || fileName);
   const isVoiceNoteName = /^voice-note-/i.test(fileName);

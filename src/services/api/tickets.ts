@@ -794,14 +794,6 @@ export async function addTicketComment(
         method: "POST",
         body: fd,
       });
-
-      // Jika backend menolak multipart/form-data atau format audio, fallback ke JSON agar tetap tersinkron
-      if (!response.ok) {
-        response = await safeFetch(`/tickets/${id}/comments`, {
-          method: "POST",
-          body: JSON.stringify({ content: contentForBackend }),
-        });
-      }
     } else {
       response = await safeFetch(`/tickets/${id}/comments`, {
         method: "POST",

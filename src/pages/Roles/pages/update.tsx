@@ -95,9 +95,7 @@ export default function UpdateRole() {
 
     setSubmitting(true);
     try {
-      const updateAction =
-        (roleActions as any).asyncUpdateRoleActionCreator ||
-        (roleActions as any).AsyncUpdateRoleActionCreator;
+      const updateAction = roleActions.asyncUpdateRoleActionCreator;
 
       if (typeof updateAction === "function") {
         await dispatch(updateAction(Number(id), payload) as any);

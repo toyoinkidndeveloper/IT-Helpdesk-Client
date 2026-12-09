@@ -259,7 +259,7 @@ export default function Departments() {
                   variant="outline"
                   onClick={handleExportExcel}
                   disabled={filteredDepartments.length === 0}
-                  className="h-9 px-4 rounded-xl border-emerald-600 dark:border-emerald-500/70 bg-white dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/60 hover:text-emerald-700 dark:hover:text-emerald-200 font-semibold text-xs cursor-pointer transition-colors"className="h-9 px-4 rounded-xl border-emerald-600 text-emerald-600 dark:text-emerald-400 bg-white dark:bg-slate-950 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 font-semibold text-xs cursor-pointer"
+                  className="h-9 px-4 rounded-xl border-emerald-600 dark:border-emerald-500/70 bg-white dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/60 hover:text-emerald-700 dark:hover:text-emerald-200 font-semibold text-xs cursor-pointer transition-colors"
                 >
                   <Download className="mr-2 h-4 w-4" />
                   {exDict.exportExcel}

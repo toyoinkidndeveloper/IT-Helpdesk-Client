@@ -2,6 +2,9 @@ import { toast } from "sonner";
 import React from "react";
 import { CheckCircle, Info, AlertTriangle, XCircle } from "lucide-react";
 
+export { toast };
+export default toast;
+
 type Lang = "en" | "id" | "ja";
 
 function getActiveLanguage(): Lang {

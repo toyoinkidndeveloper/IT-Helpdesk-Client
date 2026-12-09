@@ -874,10 +874,11 @@ export async function addTicketComment(
       (c) => String(c.id) !== String(savedComment!.id)
     );
     const persistedUrl =
-      inlineDataUrl ||
-      (savedComment.file_url && !savedComment.file_url.startsWith("blob:")
+      savedComment.file_url &&
+      !savedComment.file_url.startsWith("blob:") &&
+      !savedComment.file_url.startsWith("data:")
         ? savedComment.file_url
-        : undefined);
+        : undefined;
 
     filtered.push({
       ...savedComment,

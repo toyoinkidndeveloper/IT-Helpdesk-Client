@@ -4,11 +4,7 @@ import {
   addTicketComment,
   editTicketMessage,
   deleteTicketMessage,
-  getDeletedForEveryoneIds,
-  markDeletedForEveryone,
-  getDeletedForMeIds,
-  markDeletedForMe,
-  type TicketReplyMeta,
+  type ReplyTargetInfo,
 } from "@/services/api/tickets";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
@@ -43,11 +39,7 @@ export function useChat(ticketId: number | string | undefined) {
     (state: any) => state.authUser?.user || state.auth?.user
   );
   const { language } = useLanguage();
-  const savedLang =
-    typeof window !== "undefined"
-      ? localStorage.getItem("dms-qa-language")
-      : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || "en") as "en" | "id" | "ja";
   const t = useChatTranslations[activeLang] || useChatTranslations.en;
 
   const [messages, setMessages] = useState<any[]>([]);
@@ -59,27 +51,14 @@ export function useChat(ticketId: number | string | undefined) {
   const [editContent, setEditContent] = useState<string>("");
   const [updating, setUpdating] = useState<boolean>(false);
 
-  const filterVisibleMessages = useCallback(
-    (list: any[]) => {
-      if (!ticketId) return list;
-      const hiddenEveryone = getDeletedForEveryoneIds(ticketId);
-      const hiddenForMe = getDeletedForMeIds(ticketId, authUser);
-      return list.filter((msg) => {
-        const msgIdStr = String(msg.id);
-        return !hiddenEveryone.has(msgIdStr) && !hiddenForMe.has(msgIdStr);
-      });
-    },
-    [ticketId, authUser]
-  );
-
   const loadMessages = useCallback(
     async (silent = false) => {
       if (!ticketId) return;
       if (!silent) setLoading(true);
       setError(null);
       try {
-        const data = await fetchTicketMessages(ticketId, authUser);
-        setMessages(filterVisibleMessages(data));
+        const data = await fetchTicketMessages(ticketId);
+        setMessages(Array.isArray(data) ? data : []);
       } catch (err: any) {
         console.warn("Gagal memuat riwayat pesan:", err);
         if (!silent) setError(t.loadError);
@@ -87,7 +66,7 @@ export function useChat(ticketId: number | string | undefined) {
         if (!silent) setLoading(false);
       }
     },
-    [ticketId, authUser, filterVisibleMessages, t.loadError]
+    [ticketId, t.loadError]
   );
 
   const refetchMessages = useCallback(() => {
@@ -97,39 +76,24 @@ export function useChat(ticketId: number | string | undefined) {
   useEffect(() => {
     loadMessages();
 
-    const handleStorageChange = (e: StorageEvent) => {
-      if (
-        !e.key ||
-        e.key === `comments_ticket_${ticketId}` ||
-        e.key === `deleted_everyone_ticket_${ticketId}` ||
-        e.key === `edited_messages_ticket_${ticketId}` ||
-        e.key === "ticket_overrides_permanent"
-      ) {
-        loadMessages(true);
-      }
-    };
-
     const handleLocalSync = () => {
       loadMessages(true);
     };
 
     const interval = setInterval(() => {
       loadMessages(true);
-    }, 4000);
+    }, 3500);
 
-    window.addEventListener("storage", handleStorageChange);
     window.addEventListener("chat-messages-updated", handleLocalSync);
-
     return () => {
-      window.removeEventListener("storage", handleStorageChange);
       window.removeEventListener("chat-messages-updated", handleLocalSync);
       clearInterval(interval);
     };
   }, [ticketId, loadMessages]);
 
   const handleSendMessage = async (
-    file?: File | null,
-    replyTo?: TicketReplyMeta | null
+    file?: File | Blob | null,
+    replyTo?: ReplyTargetInfo | null
   ) => {
     if (!ticketId || sending) return;
     if (!inputContent.trim() && !file) return;
@@ -137,31 +101,49 @@ export function useChat(ticketId: number | string | undefined) {
     setSending(true);
     try {
       const textToSend = inputContent.trim();
+      const replyToId = replyTo?.id ?? null;
+
       const payload = file
         ? (() => {
             const fd = new FormData();
+            const isAudio =
+              (file as File).type?.startsWith("audio/") ||
+              /^voice-note-/i.test((file as File).name || "");
             const fallbackContent =
               textToSend ||
-              (file.type.startsWith("audio/")
+              (isAudio
                 ? t.voiceNoteLabel
-                : file.name);
+                : (file as File).name || "Attachment");
+            const uploadFileName =
+              file instanceof File && file.name
+                ? file.name
+                : `voice-note-${Date.now()}.webm`;
+
             fd.append("content", fallbackContent);
-            fd.append("file", file);
-            if (replyTo) {
-              fd.append("replyTo", JSON.stringify(replyTo));
+            fd.append("file", file, uploadFileName);
+            if (replyToId !== null && replyToId !== undefined) {
+              fd.append("replyToId", String(replyToId));
             }
             return fd;
           })()
-        : replyTo
-        ? { content: textToSend, replyTo }
-        : textToSend;
+        : {
+            content: textToSend,
+            ...(replyToId !== null && replyToId !== undefined
+              ? { replyToId }
+              : {}),
+          };
 
-      const response = await addTicketComment(ticketId, payload, {
-        id: authUser?.id,
-        fullName: authUser?.fullName || authUser?.username,
-        username: authUser?.username,
-        role: authUser?.role,
-      });
+      const response = await addTicketComment(
+        ticketId,
+        payload,
+        {
+          id: authUser?.id,
+          fullName: authUser?.fullName || authUser?.username,
+          username: authUser?.username,
+          role: authUser?.role,
+        },
+        replyToId
+      );
 
       if (response) {
         setMessages((prev) => {
@@ -170,9 +152,10 @@ export function useChat(ticketId: number | string | undefined) {
           );
           return exists ? prev : [...prev, response];
         });
-        setInputContent("");
-        await loadMessages(true);
       }
+
+      setInputContent("");
+      await loadMessages(true);
     } catch (err: any) {
       console.error("Gagal mengirim pesan:", err);
       notify.error(err?.message || t.sendError);
@@ -203,10 +186,8 @@ export function useChat(ticketId: number | string | undefined) {
     if (!editContent.trim() || updating || !ticketId) return;
     setUpdating(true);
     const updatedContent = editContent.trim();
-
     try {
       await editTicketMessage(messageId, updatedContent, ticketId);
-
       setMessages((prev) =>
         prev.map((msg) =>
           String(msg.id) === String(messageId)
@@ -214,17 +195,6 @@ export function useChat(ticketId: number | string | undefined) {
             : msg
         )
       );
-
-      const localCommentsKey = `comments_ticket_${ticketId}`;
-      const localMessages = JSON.parse(
-        localStorage.getItem(localCommentsKey) || "[]"
-      );
-      const updatedLocal = localMessages.map((msg: any) =>
-        String(msg.id) === String(messageId)
-          ? { ...msg, content: updatedContent, is_edited: true }
-          : msg
-      );
-      localStorage.setItem(localCommentsKey, JSON.stringify(updatedLocal));
       window.dispatchEvent(new Event("chat-messages-updated"));
     } finally {
       setEditingId(null);
@@ -238,33 +208,13 @@ export function useChat(ticketId: number | string | undefined) {
     mode: "everyone" | "me" = "everyone"
   ) => {
     if (!ticketId) return;
-
+    await deleteTicketMessage(messageId, ticketId, mode);
+    setMessages((prev) =>
+      prev.filter((msg) => String(msg.id) !== String(messageId))
+    );
     if (mode === "everyone") {
-      await deleteTicketMessage(messageId);
-      markDeletedForEveryone(ticketId, messageId);
-
-      try {
-        const localCommentsKey = `comments_ticket_${ticketId}`;
-        const localMessages = JSON.parse(
-          localStorage.getItem(localCommentsKey) || "[]"
-        );
-        const filteredLocal = localMessages.filter(
-          (msg: any) => String(msg.id) !== String(messageId)
-        );
-        localStorage.setItem(localCommentsKey, JSON.stringify(filteredLocal));
-      } catch {
-        // Abaikan
-      }
-
-      setMessages((prev) =>
-        prev.filter((msg) => String(msg.id) !== String(messageId))
-      );
       notify.success(t.deletedEveryone);
     } else {
-      markDeletedForMe(ticketId, messageId, authUser);
-      setMessages((prev) =>
-        prev.filter((msg) => String(msg.id) !== String(messageId))
-      );
       notify.success(t.deletedMe);
     }
   };

@@ -20,8 +20,6 @@ import { format, differenceInMinutes } from "date-fns";
 import { MediaPreview } from "./MediaPreview";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAppSelector } from "@/hooks/useAppSelector";
-import { getAccountAvatarKey } from "@/components/layout/profile";
-import { getMediaFromPermanentDB } from "@/utils/chatMediaStorage";
 import { notify } from "@/lib/toast";
 import type { ReplyTargetInfo } from "./ChatInput";
 
@@ -86,7 +84,7 @@ const bubbleTranslations = {
 };
 
 const QUICK_EMOTES = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-const EXTRA_EMOTES = ["🔥", "👏", "🎉", "🤔", "💯", "✅"];
+const EXTRA_EMOTES = ["🎉", "🔥", "👏", "✅", "💯", "👌"];
 
 export interface ReactionItem {
   emoji: string;
@@ -132,177 +130,32 @@ function normalizeFileUrl(rawUrl: string): string {
 }
 
 function extractAttachment(message: any) {
-  const firstArrayItem =
-    Array.isArray(message.attachments) && message.attachments.length > 0
-      ? message.attachments[0]
-      : Array.isArray(message.media) && message.media.length > 0
-      ? message.media[0]
-      : Array.isArray(message.files) && message.files.length > 0
-      ? message.files[0]
-      : null;
-
-  const nestedObj =
-    message.attachment ||
-    (typeof message.file === "object" && message.file !== null
-      ? message.file
-      : null) ||
-    firstArrayItem ||
-    {};
-
   const rawUrl =
     message.file_url ||
     message.fileUrl ||
     message.attachment_url ||
     message.attachmentUrl ||
-    message.media_url ||
-    message.mediaUrl ||
-    message.document_url ||
-    message.documentUrl ||
-    message.file_path ||
-    message.filePath ||
-    (typeof message.file === "string" ? message.file : "") ||
-    nestedObj.file_url ||
-    nestedObj.fileUrl ||
-    nestedObj.url ||
-    nestedObj.file_path ||
-    nestedObj.filePath ||
-    nestedObj.path ||
     "";
 
   const fileName =
     message.file_name ||
     message.fileName ||
-    message.attachment_name ||
-    message.attachmentName ||
-    message.original_name ||
-    message.originalName ||
-    nestedObj.file_name ||
-    nestedObj.fileName ||
-    nestedObj.name ||
-    nestedObj.originalName ||
-    nestedObj.original_name ||
     (rawUrl && !rawUrl.startsWith("data:") && !rawUrl.startsWith("blob:")
       ? rawUrl.split("/").pop()?.split("?")[0]
       : "") ||
     "";
 
-  const fileType =
-    message.file_type ||
-    message.fileType ||
-    message.mimeType ||
-    message.mime_type ||
-    nestedObj.file_type ||
-    nestedObj.fileType ||
-    nestedObj.mimeType ||
-    nestedObj.mime_type ||
-    "";
-
-  const mediaKey =
-    message.media_key ||
-    message.mediaKey ||
-    nestedObj.media_key ||
-    nestedObj.mediaKey ||
-    "";
+  const fileType = message.file_type || message.fileType || "";
 
   return {
     fileUrl: normalizeFileUrl(String(rawUrl || "")),
     fileName: String(fileName || ""),
     fileType: String(fileType || ""),
-    mediaKey: String(mediaKey || ""),
   };
-}
-
-function searchLocalStorageMediaBackup(
-  ticketId: string | number | undefined,
-  fileName: string
-): string {
-  if (!fileName || typeof window === "undefined") return "";
-  const target = fileName.trim().toLowerCase();
-
-  try {
-    // 1. Cek key spesifik jika ada
-    if (ticketId) {
-      const direct = localStorage.getItem(
-        `chat_media_backup_${ticketId}_${fileName}`
-      );
-      if (direct && (direct.startsWith("data:") || direct.startsWith("http"))) {
-        return direct;
-      }
-    }
-
-    // 2. Telusuri penyimpanan komentar lokal jika menyimpan dataUrl
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k) continue;
-      if (
-        k.includes("comment") ||
-        k.includes("chat") ||
-        k.includes("media") ||
-        k.includes("ticket")
-      ) {
-        const raw = localStorage.getItem(k);
-        if (!raw || !raw.toLowerCase().includes(target)) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          const list = Array.isArray(parsed)
-            ? parsed
-            : Array.isArray(parsed?.data)
-            ? parsed.data
-            : [];
-          for (const entry of list) {
-            const nameMatch =
-              String(entry?.file_name || entry?.fileName || "")
-                .trim()
-                .toLowerCase() === target;
-            const urlCandidate =
-              entry?.file_url || entry?.fileUrl || entry?.dataUrl || "";
-            if (
-              nameMatch &&
-              typeof urlCandidate === "string" &&
-              (urlCandidate.startsWith("data:") ||
-                urlCandidate.startsWith("http"))
-            ) {
-              return urlCandidate;
-            }
-          }
-        } catch {
-          // Abaikan JSON non-array
-        }
-      }
-    }
-  } catch {
-    // Abaikan jika localStorage tidak dapat diakses
-  }
-  return "";
-}
-
-function resolveSenderAvatar(message: any): string | null {
-  const directAvatar =
-    message.user?.avatar ||
-    message.user?.photoUrl ||
-    message.user?.profilePhoto ||
-    message.avatar ||
-    null;
-  if (directAvatar) return directAvatar;
-
-  try {
-    const senderObj = message.user || {
-      id: message.user_id || message.userId,
-      username: message.user?.username || message.userName,
-    };
-    const key = getAccountAvatarKey(senderObj);
-    if (key) {
-      return localStorage.getItem(key);
-    }
-  } catch {
-    // Abaikan jika localStorage diblokir
-  }
-  return null;
 }
 
 export const ChatBubble: React.FC<ChatBubbleProps> = ({
   message,
-  ticketId,
   currentUserId,
   isEditing,
   editContent,
@@ -322,11 +175,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   showAvatar = true,
 }) => {
   const { language } = useLanguage();
-  const savedLang =
-    typeof window !== "undefined"
-      ? localStorage.getItem("dms-qa-language")
-      : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || "en") as "en" | "id" | "ja";
   const lang = bubbleTranslations[activeLang] || bubbleTranslations.en;
 
   const storeUser = useAppSelector(
@@ -340,17 +189,13 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openMenuDownward, setOpenMenuDownward] = useState(false);
   const [showMoreEmotes, setShowMoreEmotes] = useState(false);
-  const [hydratedUrl, setHydratedUrl] = useState<string>("");
-  const [hydratedType, setHydratedType] = useState<string>("");
 
   const pickerRef = useRef<HTMLDivElement>(null);
   const bubbleContainerRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowTick(Date.now());
-    }, 15000);
+    const timer = window.setInterval(() => setNowTick(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -376,99 +221,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     };
   }, [pickerOpen]);
 
-  const {
-    fileUrl: rawExtractedUrl,
-    fileName,
-    fileType: rawFileType,
-    mediaKey,
-  } = extractAttachment(message);
-
-  // Pulihkan file lama dari IndexedDB / localStorage / backend jika URL kosong atau blob: kedaluwarsa
-  useEffect(() => {
-    let cancelled = false;
-    const needsRecovery =
-      !rawExtractedUrl || rawExtractedUrl.startsWith("blob:");
-
-    if (!needsRecovery) {
-      setHydratedUrl("");
-      setHydratedType("");
-      return;
-    }
-
-    if (!fileName && !mediaKey) return;
-
-    const effectiveTicketId =
-      ticketId ?? message.ticket_id ?? message.ticketId;
-
-    (async () => {
-      // 1. Cek IndexedDB permanen
-      const fromDb = await getMediaFromPermanentDB(
-        mediaKey,
-        effectiveTicketId,
-        fileName
-      );
-      if (!cancelled && fromDb?.objectUrl) {
-        setHydratedUrl(fromDb.objectUrl);
-        if (fromDb.fileType) setHydratedType(fromDb.fileType);
-        return;
-      }
-
-      // 2. Cek cadangan localStorage
-      const fromLocal = searchLocalStorageMediaBackup(
-        effectiveTicketId,
-        fileName
-      );
-      if (!cancelled && fromLocal) {
-        setHydratedUrl(fromLocal);
-        return;
-      }
-
-      // 3. Coba cek folder uploads/storage statis di server backend jika fileName tersedia
-      const origin = getApiOrigin();
-      if (origin && fileName) {
-        const encoded = encodeURIComponent(fileName);
-        const candidates = [
-          `${origin}/uploads/${encoded}`,
-          `${origin}/storage/${encoded}`,
-          `${origin}/uploads/tickets/${encoded}`,
-          `${origin}/uploads/comments/${encoded}`,
-        ];
-        for (const candidateUrl of candidates) {
-          try {
-            const resp = await fetch(candidateUrl, { method: "HEAD" });
-            if (resp.ok && !cancelled) {
-              setHydratedUrl(candidateUrl);
-              return;
-            }
-          } catch {
-            // Lanjut ke kandidat berikutnya
-          }
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    rawExtractedUrl,
-    fileName,
-    mediaKey,
-    ticketId,
-    message.ticket_id,
-    message.ticketId,
-  ]);
-
-  const resolvedRawUrl =
-    rawExtractedUrl && rawExtractedUrl.startsWith("/")
-      ? `${getApiOrigin()}${rawExtractedUrl}`
-      : rawExtractedUrl;
-  const fileUrl =
-    hydratedUrl ||
-    (resolvedRawUrl && !resolvedRawUrl.startsWith("blob:")
-      ? resolvedRawUrl
-      : resolvedRawUrl);
-  const fileType = hydratedType || rawFileType;
+  const { fileUrl, fileName, fileType } = extractAttachment(message);
   const hasAttachment = Boolean(fileUrl || fileName);
   const isVoiceNoteName = /^voice-note-/i.test(fileName);
 
@@ -480,11 +233,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
       effectiveUserId !== null &&
       msgSenderId !== undefined &&
       msgSenderId !== null &&
-      String(msgSenderId) === String(effectiveUserId)) ||
-    (Boolean(storeUser?.username) &&
-      Boolean(message.user?.username) &&
-      String(message.user.username).toLowerCase() ===
-        String(storeUser.username).toLowerCase());
+      String(msgSenderId) === String(effectiveUserId));
 
   const createdAt = message.created_at || message.createdAt;
   const formattedDate = createdAt
@@ -493,11 +242,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
 
   const isWithin20Minutes = () => {
     if (!createdAt) return true;
-    const diffMinutes = differenceInMinutes(
-      new Date(nowTick),
-      new Date(createdAt)
-    );
-    return diffMinutes < 20;
+    return differenceInMinutes(new Date(nowTick), new Date(createdAt)) < 20;
   };
 
   const isImageFile =
@@ -533,9 +278,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   const rawText = String(message.content || "").trim();
   const isAutoVnCaption =
     isAudioFile &&
-    /^(voice note|pesan suara|pesan suara \(voice note\)|ボイスノート)$/i.test(
-      rawText
-    );
+    /^(voice note|pesan suara|voicenote|ボイスノート)$/i.test(rawText);
   const displayContent = isAutoVnCaption ? "" : rawText;
 
   const canEditMessage =
@@ -552,30 +295,14 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     (isOwner ? lang.you : lang.user);
 
   const senderInitial = senderName.charAt(0).toUpperCase();
-  const senderAvatar = !isOwner ? resolveSenderAvatar(message) : null;
+  const senderAvatar = !isOwner
+    ? message.user?.avatar || message.user?.photoUrl || null
+    : null;
 
-  const targetMessageId =
-    message.id ?? `${createdAt || "msg"}_${displayContent || fileName || ""}`;
+  const targetMessageId = message.id;
 
-  // Ambil data kutipan reply baik dari properti message maupun dari replyTarget
   const effectiveReply: ReplyTargetInfo | null =
-    replyTarget ||
-    (message.replyTo && typeof message.replyTo === "object"
-      ? message.replyTo
-      : message.reply_to && typeof message.reply_to === "object"
-      ? {
-          id: message.reply_to.id,
-          senderName:
-            message.reply_to.senderName ||
-            message.reply_to.user?.fullName ||
-            message.reply_to.user?.username ||
-            lang.user,
-          content: String(message.reply_to.content || ""),
-          fileName:
-            message.reply_to.fileName || message.reply_to.file_name || "",
-          isVoiceNote: Boolean(message.reply_to.isVoiceNote),
-        }
-      : null);
+    replyTarget || message.replyTo || null;
 
   const isStandaloneImage =
     isImageFile && !displayContent && !effectiveReply && !isEditing;
@@ -584,7 +311,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     if (isEditing || isTicketDisabled) return;
     if (bubbleContainerRef.current) {
       const rect = bubbleContainerRef.current.getBoundingClientRect();
-      // Jika bubble terlalu dekat ke bagian atas layar/kontainer, buka menu ke bawah agar tidak terpotong
       setOpenMenuDownward(rect.top < 170);
     }
     setPickerOpen(true);
@@ -646,9 +372,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
       try {
         await navigator.clipboard.writeText(displayContent);
         notify.success(lang.copied);
-      } catch {
-        // Abaikan jika clipboard diblokir
-      }
+      } catch {}
     }
     setPickerOpen(false);
     setShowMoreEmotes(false);
@@ -659,15 +383,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     e.stopPropagation();
     if (!fileUrl) return;
     try {
-      if (fileUrl.startsWith("data:") || fileUrl.startsWith("blob:")) {
-        const a = document.createElement("a");
-        a.href = fileUrl;
-        a.download = fileName || "download";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        return;
-      }
       const res = await fetch(fileUrl);
       const blob = await res.blob();
       const blobUrl = window.URL.createObjectURL(blob);
@@ -702,9 +417,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     Boolean(effectiveReply) ||
     isEditing;
 
-  const currentUserKey = String(
-    effectiveUserId ?? storeUser?.username ?? "me"
-  );
+  const currentUserKey = String(effectiveUserId ?? "");
 
   return (
     <>
@@ -760,7 +473,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               </div>
             )}
 
-            {/* MENU KLIK KANAN: REAKSI EMOJI + OPSI BALAS (REPLY) */}
+            {/* MENU KLIK KANAN / TAHAN: REAKSI EMOJI + REPLY */}
             {pickerOpen && (
               <div
                 ref={pickerRef}
@@ -775,7 +488,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                 <div className="text-[10px] text-center text-slate-400 font-medium mb-1 select-none">
                   {lang.reactHint}
                 </div>
-
                 <div className="flex items-center justify-center gap-1">
                   {QUICK_EMOTES.map((emoji) => {
                     const isSelected = reactions.some(
@@ -829,7 +541,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                   </div>
                 )}
 
-                {/* TOMBOL AKSI: BALAS PESAN (REPLY) & SALIN */}
                 <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-0.5">
                   {onReply && (
                     <button
@@ -842,7 +553,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       <span>{lang.reply}</span>
                     </button>
                   )}
-
                   {displayContent && (
                     <button
                       type="button"
@@ -910,7 +620,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-300/90 dark:border-slate-700"
                   }`}
                 >
-                  {/* KUTIPAN PESAN YANG DIBALAS (QUOTED REPLY) */}
+                  {/* KUTIPAN REPLY */}
                   {effectiveReply && !isEditing && (
                     <button
                       type="button"
@@ -1155,6 +865,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               )}
             </div>
 
+            {/* BADGE EMOTICON REACTION */}
             {reactions.length > 0 && (
               <div
                 className={`flex flex-wrap items-center gap-1 -mt-2 relative z-10 px-2 ${
@@ -1188,6 +899,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               </div>
             )}
 
+            {/* TOMBOL EDIT & HAPUS */}
             {isOwner && !isEditing && !isTicketDisabled && (
               <div className="flex items-center gap-2.5 mt-1 px-1.5 text-[11px] text-slate-400">
                 {!showSenderHeader &&
@@ -1196,7 +908,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       {lang.edited}
                     </span>
                   )}
-
                 {canEditMessage && (
                   <button
                     type="button"
@@ -1207,7 +918,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                     <span>{lang.edit}</span>
                   </button>
                 )}
-
                 <button
                   type="button"
                   onClick={() => onDelete(message.id)}

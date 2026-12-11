@@ -15,6 +15,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { notify } from "@/lib/toast";
 import Lottie from "lottie-react";
 import robotHelloAnimation from "@/assets/lottie/Cute Bot Say Users Hello.json";
+import heloitLogo from "@/assets/heloit-logo.png";
 
 const loginTranslations = {
   en: {
@@ -285,17 +286,21 @@ export function LoginPage() {
           className="w-full flex justify-center lg:justify-end"
         >
           <Card className="w-full max-w-md border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl rounded-[32px] p-6 sm:p-10">
-            <CardHeader className="space-y-2 pb-6 p-0 flex flex-col items-center text-center">
-              <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center font-black text-base text-white shadow-md shadow-blue-500/20 mb-1">
-                IT
-              </div>
-              <CardTitle className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-                IT Helpdesk
-              </CardTitle>
-              <CardDescription className="text-sm text-slate-400 dark:text-slate-500 font-medium">
-                {currentLangPack.subtitle}
-              </CardDescription>
-            </CardHeader>
+          <CardHeader className="space-y-2 pb-6 p-0 flex flex-col items-center text-center">
+  <div className="mx-auto w-16 h-16 rounded-2xl overflow-hidden bg-[#141b66] flex items-center justify-center shadow-lg shadow-blue-900/25 ring-2 ring-blue-500/20 mb-2">
+    <img
+      src={heloitLogo}
+      alt="HeloIT Logo"
+      className="h-full w-full object-cover scale-[1.62]"
+    />
+  </div>
+  <CardTitle className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+    IT Helpdesk
+  </CardTitle>
+  <CardDescription className="text-sm text-slate-400 dark:text-slate-500 font-medium">
+    {currentLangPack.subtitle}
+  </CardDescription>
+</CardHeader>
 
             <CardContent className="p-0">
               {localError && (

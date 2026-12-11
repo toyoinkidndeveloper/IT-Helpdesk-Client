@@ -1,14 +1,16 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useChat } from "@/hooks/useChat";
-import { ChatBubble, type ReactionItem } from "./ChatBubble";
+import { ChatBubble } from "./ChatBubble";
 import { ChatInput, type ReplyTargetInfo } from "./ChatInput";
 import { VoiceNoteRecorder } from "@/components/VoiceNoteRecorder";
 import { useLanguage } from "@/context/LanguageContext";
-import { useAppSelector } from "@/hooks/useAppSelector";
 import { format, differenceInMinutes } from "date-fns";
 import { notify } from "@/lib/toast";
 import { translateTicketSystemText } from "@/utils/ticketActivityNotifications";
-import { saveMediaToPermanentDB } from "@/utils/chatMediaStorage";
+import {
+  deleteTicketMessage,
+  toggleCommentReaction,
+} from "@/services/api/tickets";
 import {
   Dialog,
   DialogContent,
@@ -96,34 +98,17 @@ interface ChatSectionProps {
   isStaffView?: boolean;
 }
 
-interface StoredReplyLink {
-  fingerprint: string;
-  replyTarget: ReplyTargetInfo;
-}
-
 export const ChatSection: React.FC<ChatSectionProps> = ({
   ticketId,
   ticketStatus = "OPEN",
   currentUserId,
   isTicketTaken = true,
-  requesterId,
   isStaffView = false,
 }) => {
   const { language } = useLanguage();
-  const savedLang =
-    typeof window !== "undefined"
-      ? localStorage.getItem("dms-qa-language")
-      : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || "en") as "en" | "id" | "ja";
   const lang =
     chatSectionTranslations[activeLang] || chatSectionTranslations.en;
-
-  const storeUser = useAppSelector(
-    (state: any) => state.authUser?.user || state.auth?.user
-  );
-  const currentUserKey = String(
-    currentUserId ?? storeUser?.id ?? storeUser?.username ?? "me"
-  );
 
   const isTicketInactive = [
     "CANCELLED",
@@ -150,7 +135,6 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     startEditing,
     cancelEditing,
     handleSaveEdit,
-    handleDeleteMessage,
     refetchMessages,
   } = useChat(ticketId) as any;
 
@@ -162,125 +146,44 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
   );
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Simpan pemetaan reply di localStorage agar tetap muncul setelah reload atau sinkron antar tab
-  const replyStorageKey = ticketId ? `chat_replies_ticket_${ticketId}` : "";
-  const [replyLinks, setReplyLinks] = useState<StoredReplyLink[]>([]);
-
-  useEffect(() => {
-    if (!replyStorageKey) return;
-    const syncReplies = () => {
-      try {
-        const saved = JSON.parse(
-          localStorage.getItem(replyStorageKey) || "[]"
-        );
-        if (Array.isArray(saved)) setReplyLinks(saved);
-      } catch {
-        setReplyLinks([]);
-      }
-    };
-    syncReplies();
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === replyStorageKey) syncReplies();
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [replyStorageKey]);
-
-  const recordReplyLink = (
-    contentText: string,
-    fileObj: File | null,
-    target: ReplyTargetInfo
-  ) => {
-    if (!replyStorageKey) return;
-    const fingerprint = `${currentUserKey}::${contentText.trim()}::${
-      fileObj?.name || ""
-    }`;
-    setReplyLinks((prev) => {
-      const next = [...prev, { fingerprint, replyTarget: target }].slice(-100);
-      try {
-        localStorage.setItem(replyStorageKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-
+  // Sinkronisasi real-time lintas perangkat (polling setiap 3 detik)
   useEffect(() => {
     if (!ticketId || typeof refetchMessages !== "function") return;
     const handleSync = () => refetchMessages();
     window.addEventListener("chat-messages-updated", handleSync);
-    window.addEventListener("storage", handleSync);
-    const poll = setInterval(handleSync, 4000);
+    const poll = setInterval(handleSync, 3000);
     return () => {
       window.removeEventListener("chat-messages-updated", handleSync);
-      window.removeEventListener("storage", handleSync);
       clearInterval(poll);
     };
   }, [ticketId, refetchMessages]);
 
-  const reactionStorageKey = ticketId ? `reactions_ticket_${ticketId}` : "";
-  const [reactionsMap, setReactionsMap] = useState<
-    Record<string, ReactionItem[]>
-  >({});
-
-  useEffect(() => {
-    if (!reactionStorageKey) return;
-    const syncReactions = () => {
-      try {
-        const saved = JSON.parse(
-          localStorage.getItem(reactionStorageKey) || "{}"
-        );
-        if (saved && typeof saved === "object") setReactionsMap(saved);
-      } catch {
-        setReactionsMap({});
+  const handleToggleReaction = async (
+    messageId: number | string,
+    emoji: string
+  ) => {
+    if (!ticketId || isTicketInactive || isStaffLocked) return;
+    try {
+      await toggleCommentReaction(ticketId, messageId, emoji);
+      if (typeof refetchMessages === "function") {
+        await refetchMessages();
       }
-    };
-    syncReactions();
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === reactionStorageKey) syncReactions();
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [reactionStorageKey]);
-
-  const handleToggleReaction = (messageId: number | string, emoji: string) => {
-    if (!reactionStorageKey || isTicketInactive || isStaffLocked) return;
-    const msgKey = String(messageId);
-    setReactionsMap((prev) => {
-      const currentList = prev[msgKey] ? [...prev[msgKey]] : [];
-      const existingIdx = currentList.findIndex((r) => r.emoji === emoji);
-      if (existingIdx !== -1) {
-        const item = currentList[existingIdx];
-        const hasReacted = item.userIds.includes(currentUserKey);
-        const updatedUserIds = hasReacted
-          ? item.userIds.filter((id) => id !== currentUserKey)
-          : [...item.userIds, currentUserKey];
-        if (updatedUserIds.length === 0) currentList.splice(existingIdx, 1);
-        else currentList[existingIdx] = { ...item, userIds: updatedUserIds };
-      } else {
-        currentList.push({ emoji, userIds: [currentUserKey] });
-      }
-      const nextMap = { ...prev, [msgKey]: currentList };
-      try {
-        localStorage.setItem(reactionStorageKey, JSON.stringify(nextMap));
-      } catch {}
-      return nextMap;
-    });
+    } catch (err: any) {
+      notify.error(err?.message || "Gagal memperbarui reaksi");
+    }
   };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const sortedMessages = useMemo(() => {
-    const filteredList = Array.isArray(messages) ? messages : [];
-
-    return [...filteredList].sort((a: any, b: any) => {
+    const list = Array.isArray(messages) ? messages : [];
+    return [...list].sort((a: any, b: any) => {
       const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
       const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
       if (timeA !== timeB) return timeA - timeB;
-      return String(a.id).localeCompare(String(b.id), undefined, {
-        numeric: true,
-      });
+      return Number(a.id) - Number(b.id);
     });
-  }, [messages, isStaffView, isTicketTaken, requesterId, currentUserId]);
+  }, [messages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -289,20 +192,14 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
   const onSendWrapper = async () => {
     if (isTicketInactive || isStaffLocked) return;
     const fileToSend = selectedFile;
-    const textToSend = String(inputContent || "");
     const activeReply = replyingTo;
-
-    if (fileToSend && ticketId) {
-      await saveMediaToPermanentDB(ticketId, fileToSend, fileToSend.name);
-    }
-
-    if (activeReply) {
-      recordReplyLink(textToSend, fileToSend, activeReply);
-    }
 
     await handleSendMessage(fileToSend, activeReply);
     setSelectedFile(null);
     setReplyingTo(null);
+    if (typeof refetchMessages === "function") {
+      await refetchMessages();
+    }
   };
 
   const onInputKeyDownWrapper = (
@@ -345,10 +242,15 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
   };
 
   const handleConfirmDelete = async (mode: "everyone" | "me") => {
-    if (!deleteTargetId || isDeleting) return;
+    if (!deleteTargetId || !ticketId || isDeleting) return;
     setIsDeleting(true);
     try {
-      await handleDeleteMessage(deleteTargetId, mode);
+      await deleteTicketMessage(deleteTargetId, ticketId, mode);
+      if (typeof refetchMessages === "function") {
+        await refetchMessages();
+      }
+    } catch (err: any) {
+      notify.error(err?.message || "Gagal menghapus pesan");
     } finally {
       setIsDeleting(false);
       setDeleteTargetId(null);
@@ -423,33 +325,19 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               const isSameMinuteAsPrev =
                 isSameSenderAsPrev && currTimeStr === prevTimeStr;
 
-              const msgReactionKey = String(
-                msg.id ??
-                  `${msg.created_at || msg.createdAt || "msg"}_${
-                    msg.content || msg.file_name || ""
-                  }`
-              );
-
               const localizedMessage = msg.content
                 ? {
                     ...msg,
-                    content: translateTicketSystemText(msg.content, activeLang),
+                    content: translateTicketSystemText(
+                      msg.content,
+                      activeLang
+                    ),
                   }
                 : msg;
 
-              // Cocokkan replyTarget dari data pesan atau localStorage replyLinks
-              const msgFileName =
-                msg.file_name || msg.fileName || msg.attachment_name || "";
-              const msgFingerprint = `${
-                currSenderId || currentUserKey
-              }::${String(msg.content || "").trim()}::${msgFileName}`;
-              const matchedReply =
-                replyLinks.find((r) => r.fingerprint === msgFingerprint)
-                  ?.replyTarget || null;
-
               return (
                 <ChatBubble
-                  key={msgReactionKey}
+                  key={String(msg.id)}
                   message={localizedMessage}
                   ticketId={ticketId}
                   currentUserId={currentUserId}
@@ -461,9 +349,9 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                   onSaveEdit={onSaveEditWithGuard}
                   onDelete={(id) => setDeleteTargetId(id)}
                   onReply={(target) => setReplyingTo(target)}
-                  replyTarget={matchedReply}
+                  replyTarget={msg.replyTo || null}
                   onScrollToMessage={handleScrollToMessage}
-                  reactions={reactionsMap[msgReactionKey] || []}
+                  reactions={Array.isArray(msg.reactions) ? msg.reactions : []}
                   onToggleReaction={handleToggleReaction}
                   isTicketDisabled={isTicketInactive || isStaffLocked}
                   showSenderHeader={!isSameMinuteAsPrev}
@@ -498,18 +386,11 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               disabled={sending}
               onRecordingStateChange={setIsRecordingVN}
               onSendVoiceNote={async (audioFile) => {
-                if (ticketId) {
-                  await saveMediaToPermanentDB(
-                    ticketId,
-                    audioFile,
-                    audioFile.name
-                  );
-                }
-                if (replyingTo) {
-                  recordReplyLink("", audioFile, replyingTo);
-                }
                 await handleSendMessage(audioFile, replyingTo);
                 setReplyingTo(null);
+                if (typeof refetchMessages === "function") {
+                  await refetchMessages();
+                }
               }}
             />
           </div>
@@ -532,6 +413,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
         </div>
       )}
 
+      {/* DIALOG KONFIRMASI HAPUS PESAN */}
       <Dialog
         open={deleteTargetId !== null}
         onOpenChange={(open) => {
@@ -545,15 +427,9 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
           <div className="flex items-center justify-between bg-gradient-to-r from-blue-700 via-blue-600 to-blue-700 px-4 py-3 select-none">
             <div className="flex items-center gap-2.5">
               <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                <ShieldAlert
-                  className="w-3.5 h-3.5"
-                  style={{ color: "#ffffff" }}
-                />
+                <ShieldAlert className="w-3.5 h-3.5 text-white" />
               </span>
-              <DialogTitle
-                style={{ color: "#ffffff" }}
-                className="text-xs sm:text-sm font-semibold tracking-wide"
-              >
+              <DialogTitle className="text-xs sm:text-sm font-semibold tracking-wide text-white">
                 {lang.deleteWindowBar}
               </DialogTitle>
             </div>
@@ -562,13 +438,11 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               disabled={isDeleting}
               onClick={() => setDeleteTargetId(null)}
               aria-label="Close"
-              style={{ color: "#ffffff" }}
-              className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center text-sm font-medium transition-colors cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-medium text-white cursor-pointer"
             >
               X
             </button>
           </div>
-
           <div className="p-4 sm:p-6 bg-white dark:bg-slate-950">
             <div className="flex items-start gap-3 sm:gap-4 mb-5 sm:mb-6">
               <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shadow-xs">
@@ -578,19 +452,16 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                 {lang.deleteModalDesc}
               </DialogDescription>
             </div>
-
             <div className="flex flex-col gap-2">
               <button
                 type="button"
                 disabled={isDeleting}
                 onClick={() => handleConfirmDelete("everyone")}
-                style={{ color: "#ffffff" }}
-                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 font-semibold text-xs sm:text-[13px] transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-[13px] transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Users className="w-4 h-4 shrink-0" />
                 <span>{lang.deleteForEveryone}</span>
               </button>
-
               <button
                 type="button"
                 disabled={isDeleting}
@@ -600,12 +471,11 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                 <UserX className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
                 <span>{lang.deleteForMe}</span>
               </button>
-
               <button
                 type="button"
                 disabled={isDeleting}
                 onClick={() => setDeleteTargetId(null)}
-                className="w-full py-2 px-4 mt-1 rounded-xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-medium text-xs sm:text-[13px] border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full py-2 px-4 mt-1 rounded-xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 font-medium text-xs sm:text-[13px] border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {lang.cancel}
               </button>

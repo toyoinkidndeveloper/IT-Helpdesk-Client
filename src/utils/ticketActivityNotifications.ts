@@ -1,9 +1,14 @@
+import { BASE_URL, fetchWithAuth } from "@/services/api/client";
+
 export type TicketActionType =
   | "TAKE"
   | "DONE"
   | "CLOSE"
   | "STATUS_UPDATE"
-  | "REOPEN";
+  | "REOPEN"
+  | "CANCEL"
+  | "CREATED"
+  | "COMMENT";
 
 export interface TicketActivityNotification {
   id: string;
@@ -23,7 +28,62 @@ export interface TicketActivityNotification {
 
 export type SupportedNotifLang = "en" | "id" | "ja";
 
-const NOTIF_STORAGE_KEY = "ticket_activity_notifications_v1";
+let serverNotificationsCache: TicketActivityNotification[] = [];
+
+function translateStatusWord(rawStatus: string, lang: SupportedNotifLang): string {
+  const clean = String(rawStatus || "")
+    .trim()
+    .replace(/\.$/, "")
+    .toUpperCase();
+
+  if (clean === "OPEN") {
+    if (lang === "ja") return "未対応 (OPEN)";
+    if (lang === "en") return "OPEN";
+    return "BELUM DIPROSES (OPEN)";
+  }
+  if (clean === "IN PROGRESS" || clean === "PENDING") {
+    if (lang === "ja") return "進行中 (IN PROGRESS)";
+    if (lang === "en") return "IN PROGRESS";
+    return "DALAM PROSES (IN PROGRESS)";
+  }
+  if (clean === "RESOLVED" || clean === "DONE") {
+    if (lang === "ja") return "解決済み (RESOLVED)";
+    if (lang === "en") return "RESOLVED";
+    return "SELESAI (RESOLVED)";
+  }
+  if (clean === "CLOSED") {
+    if (lang === "ja") return "完了 (CLOSED)";
+    if (lang === "en") return "CLOSED";
+    return "DITUTUP (CLOSED)";
+  }
+  if (clean === "CANCELLED" || clean === "CANCELED") {
+    if (lang === "ja") return "キャンセル済み (CANCELLED)";
+    if (lang === "en") return "CANCELLED";
+    return "DIBATALKAN (CANCELLED)";
+  }
+  return rawStatus.trim();
+}
+
+export function translateActorRole(
+  rawRole: string,
+  lang: SupportedNotifLang
+): string {
+  const clean = String(rawRole || "")
+    .toLowerCase()
+    .replace(/[\s_-]/g, "");
+
+  if (clean === "superadmin" || clean === "superadministrator") {
+    if (lang === "ja") return "スーパー管理者";
+    return "Superadmin";
+  }
+  if (["admin", "systemadmin", "administrator", "itadmin"].includes(clean)) {
+    if (lang === "ja") return "管理者";
+    return "Admin";
+  }
+  if (lang === "ja") return "ユーザー";
+  if (lang === "id") return "Pengguna";
+  return "User";
+}
 
 function translateCoreDetail(
   rawDetail: string,
@@ -32,43 +92,90 @@ function translateCoreDetail(
 ): string {
   const trimmed = rawDetail.trim();
 
-  // 1. Tiket Selesai (Done / Resolved)
+  // 1. Notifikasi tiket baru dibuat ("Ticket TKT-xxx has been created")
+  const createdMatch = trimmed.match(
+    /^(?:Ticket|Tiket)\s+([A-Z0-9-]+)\s+(?:has been created|telah dibuat)(?:\s+(?:by|oleh)\s+(.+?))?\.?$/i
+  );
+  if (createdMatch) {
+    const tkt = createdMatch[1];
+    if (lang === "ja") return `チケット ${tkt} が作成されました`;
+    if (lang === "en") return `Ticket ${tkt} has been created`;
+    return `Tiket ${tkt} telah dibuat`;
+  }
+
+  // 2. Notifikasi komentar baru ("user added a comment on ticket TKT-xxx.")
+  const commentMatch = trimmed.match(
+    /^(.+?)\s+(?:added a comment on ticket|menambahkan komentar pada tiket)\s+([A-Z0-9-]+)\.?$/i
+  );
+  if (commentMatch) {
+    const commenter = commentMatch[1].trim();
+    const tkt = commentMatch[2].trim();
+    if (lang === "ja") {
+      return `${commenter} がチケット ${tkt} にコメントを追加しました`;
+    }
+    if (lang === "en") {
+      return `${commenter} added a comment on ticket ${tkt}`;
+    }
+    return `${commenter} menambahkan komentar pada tiket ${tkt}`;
+  }
+
+  // 3. Notifikasi penugasan tiket ("Ticket TKT-xxx assigned to ...")
+  const assignMatch = trimmed.match(
+    /^(?:(?:Ticket|Tiket)\s+([A-Z0-9-]+)\s+)?(?:has been\s+)?(?:assigned to|ditugaskan kepada)\s+(.+?)\.?$/i
+  );
+  if (assignMatch) {
+    const tkt = assignMatch[1] ? `${assignMatch[1]} ` : "";
+    const assignee = assignMatch[2].trim();
+    if (lang === "ja") {
+      return `チケット ${tkt}が ${assignee} に割り当てられました`;
+    }
+    if (lang === "en") {
+      return `Ticket ${tkt}assigned to ${assignee}`;
+    }
+    return `Tiket ${tkt}ditugaskan kepada ${assignee}`;
+  }
+
+  // 4. Konfirmasi Selesai (DONE / RESOLVED)
   if (
     actionType === "DONE" ||
-    /tiket dikonfirmasi selesai|ticket confirmed as completed|チケットが完了（解決済み）/i.test(
+    /tiket dikonfirmasi selesai|ticket confirmed as completed|チケットが完了/i.test(
       trimmed
     )
   ) {
-    if (lang === "ja") return "チケットが完了（解決済み）として確認されました";
-    if (lang === "en") return "Ticket confirmed as COMPLETED (Done / Resolved)";
+    if (lang === "ja") {
+      return "チケットが完了 (解決済み) として確認されました";
+    }
+    if (lang === "en") {
+      return "Ticket confirmed as COMPLETED (Done / Resolved)";
+    }
     return "Tiket dikonfirmasi SELESAI (Done / Resolved)";
   }
 
-  // 2. Tiket Ditutup (Close) + opsional catatan
+  // 5. Konfirmasi Ditutup (CLOSE / CLOSED)
   const closeMatch = trimmed.match(
-    /^(?:tiket dikonfirmasi ditutup \(closed\)|ticket confirmed as closed|チケットがクローズ（完了）として確認されました)(?:\s*[—-]\s*(?:catatan|note|メモ)[:：]\s*(.+))?$/i
+    /^(?:tiket dikonfirmasi ditutup|ticket confirmed as closed|チケットがクローズ(?:\s*\(完了\))?\s*として確認されました)(?:\s*[-–]\s*(?:catatan|note|メモ)[:：]\s*(.+))?$/i
   );
   if (actionType === "CLOSE" || closeMatch) {
     const note = closeMatch?.[1]?.trim();
     if (lang === "ja") {
       return note
-        ? `チケットがクローズ（完了）として確認されました — メモ: ${note}`
-        : "チケットがクローズ（完了）として確認されました";
+        ? `チケットがクローズ (完了) として確認されました - メモ: ${note}`
+        : "チケットがクローズ (完了) として確認されました";
     }
     if (lang === "en") {
       return note
-        ? `Ticket confirmed as CLOSED — Note: ${note}`
+        ? `Ticket confirmed as CLOSED - Note: ${note}`
         : "Ticket confirmed as CLOSED";
     }
     return note
-      ? `Tiket dikonfirmasi DITUTUP (Closed) — Catatan: ${note}`
+      ? `Tiket dikonfirmasi DITUTUP (Closed) - Catatan: ${note}`
       : "Tiket dikonfirmasi DITUTUP (Closed)";
   }
 
-  // 3. Tiket Diambil (Take)
+  // 6. Konfirmasi Take Tiket (TAKE)
   if (
     actionType === "TAKE" ||
-    /tiket diambil \(take\)|ticket taken and handling started|チケットを担当し、対応を開始しました/i.test(
+    /tiket diambil|ticket taken and handling started|チケットを担当し、対応を開始しました/i.test(
       trimmed
     )
   ) {
@@ -77,29 +184,53 @@ function translateCoreDetail(
     return "Tiket diambil (Take) dan mulai ditangani";
   }
 
-  // 4. Pembaruan Status & Prioritas
+  // 7. Pembatalan Tiket (CANCEL)
+  if (
+    actionType === "CANCEL" ||
+    /ajuan tiket dibatalkan|ticket request was cancelled|dibatalkan oleh pengguna|cancelled by user|チケット申請がユーザーによりキャンセル/i.test(
+      trimmed
+    )
+  ) {
+    if (lang === "ja") return "チケット申請がユーザーによりキャンセルされました";
+    if (lang === "en") return "Ticket request was cancelled by user";
+    return "Ajuan tiket dibatalkan oleh pengguna";
+  }
+
+  // 8. Buka Kembali Tiket (REOPEN)
+  if (
+    actionType === "REOPEN" ||
+    /reopen|dibuka kembali|再開/i.test(trimmed)
+  ) {
+    if (lang === "ja") return "チケットが再開 (Reopen) されました";
+    if (lang === "en") return "Ticket was reopened";
+    return "Tiket dibuka kembali (Reopen)";
+  }
+
+  // 9. Pembaruan Status Tiket
   const statusMatch = trimmed.match(
-    /^(?:status tiket diperbarui menjadi|ticket status updated to|チケットのステータスが更新されました[:：])\s*(.+?)\s*\((?:prioritas\vert{}priority\vert{}優先度)[:：]\s*(.+?)\)$/i
+    /^(?:status tiket diperbarui menjadi|ticket status updated to|(?:ticket|tiket)\s+[A-Z0-9-]+\s+status\s+(?:changed|updated)\s+to|チケットのステータスが更新されました[:：])\s*(.+?)(?:\s*\((?:prioritas|priority|優先度)[:：]\s*(.+?)\))?\.?$/i
   );
   if (statusMatch) {
-    const statusVal = statusMatch[1].trim();
-    const prioVal = statusMatch[2].trim();
+    const translatedStatus = translateStatusWord(statusMatch[1], lang);
+    const prioVal = statusMatch[2]?.trim();
     if (lang === "ja") {
-      return `チケットのステータスが更新されました: ${statusVal} (優先度: ${prioVal})`;
+      return prioVal
+        ? `チケットのステータスが更新されました: ${translatedStatus} (優先度: ${prioVal})`
+        : `チケットのステータスが更新されました: ${translatedStatus}`;
     }
     if (lang === "en") {
-      return `Ticket status updated to ${statusVal} (Priority: ${prioVal})`;
+      return prioVal
+        ? `Ticket status updated to ${translatedStatus} (Priority: ${prioVal})`
+        : `Ticket status updated to ${translatedStatus}`;
     }
-    return `Status tiket diperbarui menjadi ${statusVal} (Prioritas: ${prioVal})`;
+    return prioVal
+      ? `Status tiket diperbarui menjadi ${translatedStatus} (Prioritas: ${prioVal})`
+      : `Status tiket diperbarui menjadi ${translatedStatus}`;
   }
 
   return trimmed;
 }
 
-/**
- * Menerjemahkan teks sistem konfirmasi tiket (baik untuk bubble chat maupun popup log notifikasi)
- * agar otomatis mengikuti bahasa yang dipilih pengguna (EN / ID / JA).
- */
 export function translateTicketSystemText(
   rawText: string,
   lang: SupportedNotifLang,
@@ -108,11 +239,9 @@ export function translateTicketSystemText(
   if (!rawText) return "";
   const trimmed = rawText.trim();
 
-  // Cek format pesan chat: "[Konfirmasi Admin] <detail> oleh <actor>" / "[Confirmation ...] ... by ..." / "[確認: ...] ...（担当者: ...）"
   const chatHeaderMatch = trimmed.match(
-    /^\[(?:Konfirmasi\vert{}Confirmation\vert{}確認[:：]?)\s*([^\]]+)\]\s*(.+)$/i
+    /^\[(?:Konfirmasi|Confirmation|確認[:：]?)\s*([^\]]+)\]\s*(.+)$/i
   );
-
   if (chatHeaderMatch) {
     const roleLabel = chatHeaderMatch[1].trim();
     const bodyPart = chatHeaderMatch[2].trim();
@@ -120,7 +249,7 @@ export function translateTicketSystemText(
     let rawDetail = bodyPart;
     let actorPart = "";
 
-    const jaActorMatch = bodyPart.match(/^(.+?)（担当者[:：]\s*(.+?)）$/);
+    const jaActorMatch = bodyPart.match(/^(.+?)\s*\(担当者[:：]\s*(.+?)\)$/);
     const stdActorMatch = bodyPart.match(/^(.+?)\s+(?:oleh|by)\s+(.+)$/i);
 
     if (jaActorMatch) {
@@ -135,7 +264,7 @@ export function translateTicketSystemText(
 
     if (actorPart) {
       if (lang === "ja") {
-        return `[確認: ${roleLabel}] ${translatedDetail}（担当者: ${actorPart}）`;
+        return `[確認: ${roleLabel}] ${translatedDetail} (担当者: ${actorPart})`;
       }
       if (lang === "en") {
         return `[Confirmation ${roleLabel}] ${translatedDetail} by ${actorPart}`;
@@ -144,20 +273,13 @@ export function translateTicketSystemText(
     }
 
     if (lang === "ja") return `[確認: ${roleLabel}] ${translatedDetail}`;
-    if (lang === "en") return `[Confirmation ${roleLabel}] ${translatedDetail}`;
+    if (lang === "en") {
+      return `[Confirmation ${roleLabel}] ${translatedDetail}`;
+    }
     return `[Konfirmasi ${roleLabel}] ${translatedDetail}`;
   }
 
   return translateCoreDetail(trimmed, lang, actionType);
-}
-
-export function getTicketNotifications(): TicketActivityNotification[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(NOTIF_STORAGE_KEY) || "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
 }
 
 export function getUserNotifKey(user: any): string {
@@ -176,110 +298,202 @@ export function getUserRoleNormalized(user: any): string {
 
 export function isStaffRole(user: any): boolean {
   const clean = getUserRoleNormalized(user);
-  return ["admin", "superadmin", "systemadmin", "administrator"].includes(
-    clean
-  );
+  return [
+    "admin",
+    "superadmin",
+    "systemadmin",
+    "administrator",
+    "itadmin",
+  ].includes(clean);
 }
 
 export function formatActorRoleLabel(user: any): string {
   const clean = getUserRoleNormalized(user);
-  if (clean === "superadmin") return "Superadmin";
-  if (["admin", "systemadmin", "administrator"].includes(clean))
+  if (clean === "superadmin" || clean === "superadministrator") {
+    return "Superadmin";
+  }
+  if (["admin", "systemadmin", "administrator", "itadmin"].includes(clean)) {
     return "Admin";
+  }
   return "User";
 }
 
-export function getNotificationsForUser(
-  user: any
-): TicketActivityNotification[] {
-  const all = getTicketNotifications();
-  if (!user) return [];
+function mapDbNotificationToActivity(
+  row: any,
+  userKey: string
+): TicketActivityNotification {
+  const titleStr = String(row.title || "").trim();
+  const msgStr = String(row.message || "").trim();
+  const linkStr = String(row.link || "").trim();
 
-  // Admin dan Superadmin melihat seluruh konfirmasi aktivitas tiket
-  if (isStaffRole(user)) {
-    return all;
+  // Ekstrak nomor tiket dari [TKT-...] atau teks pesan
+  const bracketNumMatch = titleStr.match(/\[([^\]]+)\]/);
+  const inlineNumMatch = `${titleStr} ${msgStr}`.match(
+    /\b(TKT-\d+(?:-\d+)?)\b/i
+  );
+  const ticketIdMatch = linkStr.match(/\/(\d+)(?:\?|$)/);
+  const ticketId = ticketIdMatch ? Number(ticketIdMatch[1]) : row.id;
+  const ticketNumber = bracketNumMatch
+    ? bracketNumMatch[1]
+    : inlineNumMatch
+    ? inlineNumMatch[1].toUpperCase()
+    : `TKT-${ticketId}`;
+
+  // Deteksi jenis aksi
+  let actionType: TicketActionType = "STATUS_UPDATE";
+  if (/taken|diambil/i.test(`${titleStr} ${msgStr}`)) {
+    actionType = "TAKE";
+  } else if (/resolved|completed|selesai|done/i.test(`${titleStr} ${msgStr}`)) {
+    actionType = "DONE";
+  } else if (/closed|ditutup/i.test(`${titleStr} ${msgStr}`)) {
+    actionType = "CLOSE";
+  } else if (/reopen|dibuka kembali/i.test(`${titleStr} ${msgStr}`)) {
+    actionType = "REOPEN";
+  } else if (/cancel|dibatalkan/i.test(`${titleStr} ${msgStr}`)) {
+    actionType = "CANCEL";
+  } else if (/added a comment|menambahkan komentar/i.test(msgStr)) {
+    actionType = "COMMENT";
+  } else if (/has been created|telah dibuat/i.test(msgStr)) {
+    actionType = "CREATED";
   }
 
-  // User melihat konfirmasi pada tiket miliknya
-  const uid = user?.id ?? user?.userId;
-  const uname = String(user?.username || "").toLowerCase();
+  let detailText = msgStr;
+  let actorName = "User";
+  let actorRole = "User";
 
-  return all.filter((item) => {
-    if (
-      uid !== undefined &&
-      uid !== null &&
-      item.requesterId !== undefined &&
-      item.requesterId !== null &&
-      String(item.requesterId) === String(uid)
-    ) {
-      return true;
-    }
+  // Pola 1: "... oleh Nama (Admin/Superadmin/User)"
+  const staffActorMatch = msgStr.match(
+    /^(.*?)\s+(?:oleh|by)\s+(.+?)\s*\((Admin|Superadmin|User|System Admin)\)\.?$/i
+  );
+  // Pola 2: "<username> added a comment on ticket TKT-..."
+  const commentActorMatch = msgStr.match(
+    /^(.+?)\s+(?:added a comment on ticket|menambahkan komentar pada tiket)\s+[A-Z0-9-]+\.?$/i
+  );
+  // Pola 3: "Ticket TKT-... has been created by <username>."
+  const createdByMatch = msgStr.match(
+    /^(?:Ticket|Tiket)\s+[A-Z0-9-]+\s+(?:has been created|telah dibuat)\s+(?:by|oleh)\s+(.+?)\.?$/i
+  );
 
-    if (
-      uname &&
-      item.requesterUsername &&
-      String(item.requesterUsername).toLowerCase() === uname
-    ) {
-      return true;
-    }
+  if (staffActorMatch) {
+    detailText = staffActorMatch[1].trim();
+    actorName = staffActorMatch[2].trim().replace(/\.$/, "");
+    actorRole = staffActorMatch[3].trim();
+  } else if (commentActorMatch) {
+    actorName = commentActorMatch[1].trim().replace(/\.$/, "");
+    actorRole = /admin/i.test(actorName) ? "Admin" : "User";
+  } else if (createdByMatch) {
+    actorName = createdByMatch[1].trim().replace(/\.$/, "");
+    actorRole = /admin/i.test(actorName) ? "Admin" : "User";
+  }
 
-    // Jika metadata requester belum tercatat pada tiket lama, tetap tampilkan agar user terinformasi
-    return item.requesterId === undefined && !item.requesterUsername;
-  });
+  return {
+    id: String(row.id),
+    ticketId,
+    ticketNumber,
+    ticketTitle: titleStr.replace(/^\[[^\]]+\]\s*/, "") || ticketNumber,
+    actionType,
+    actorName,
+    actorRole,
+    detailText,
+    createdAt: row.createdAt || new Date().toISOString(),
+    readBy: row.isRead ? [userKey] : [],
+  };
 }
 
-export function pushTicketActivityNotification(
+export async function syncNotificationsFromServer(
+  user?: any
+): Promise<TicketActivityNotification[]> {
+  try {
+    const res = await fetchWithAuth(`${BASE_URL}/notifications`);
+    if (!res.ok) return serverNotificationsCache;
+    const json = await res.json();
+    const rows = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.data)
+      ? json.data
+      : [];
+
+    const userKey = getUserNotifKey(user);
+    const mapped = rows.map((r: any) =>
+      mapDbNotificationToActivity(r, userKey)
+    );
+    serverNotificationsCache = mapped;
+    return mapped;
+  } catch {
+    return serverNotificationsCache;
+  }
+}
+
+export function getTicketNotifications(): TicketActivityNotification[] {
+  return serverNotificationsCache;
+}
+
+export function getNotificationsForUser(
+  _user: any
+): TicketActivityNotification[] {
+  return serverNotificationsCache;
+}
+
+export async function pushTicketActivityNotification(
   payload: Omit<TicketActivityNotification, "id" | "createdAt" | "readBy">
-): TicketActivityNotification {
+): Promise<TicketActivityNotification> {
   const entry: TicketActivityNotification = {
     ...payload,
-    id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: `temp-${Date.now()}`,
     createdAt: new Date().toISOString(),
     readBy: [],
   };
+  serverNotificationsCache = [entry, ...serverNotificationsCache.slice(0, 100)];
+  window.dispatchEvent(
+    new CustomEvent("ticket-activity-notified", { detail: entry })
+  );
 
   try {
-    const existing = getTicketNotifications();
-    const updated = [entry, ...existing].slice(0, 100);
-    localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(
-      new CustomEvent("ticket-activity-notified", { detail: entry })
-    );
+    await fetchWithAuth(`${BASE_URL}/notifications/ticket-activity`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    await syncNotificationsFromServer();
   } catch {
-    // Abaikan jika storage penuh
+    // Abaikan jika gagal sementara
   }
-
   return entry;
 }
 
-export function markNotificationAsRead(notifId: string, user: any) {
-  try {
-    const userKey = getUserNotifKey(user);
-    const existing = getTicketNotifications();
-    const updated = existing.map((n) => {
-      if (n.id !== notifId) return n;
-      const set = new Set(n.readBy || []);
-      set.add(userKey);
-      return { ...n, readBy: Array.from(set) };
-    });
-    localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("ticket-activity-notified"));
-  } catch {
-    // Abaikan
+export async function markNotificationAsRead(notifId: string, user: any) {
+  const userKey = getUserNotifKey(user);
+  serverNotificationsCache = serverNotificationsCache.map((n) => {
+    if (n.id !== notifId) return n;
+    const set = new Set(n.readBy || []);
+    set.add(userKey);
+    return { ...n, readBy: Array.from(set) };
+  });
+  window.dispatchEvent(new Event("ticket-activity-notified"));
+
+  if (/^\d+$/.test(String(notifId))) {
+    try {
+      await fetchWithAuth(`${BASE_URL}/notifications/${notifId}/read`, {
+        method: "PUT",
+      });
+    } catch {
+      // Abaikan
+    }
   }
 }
 
-export function markAllNotificationsAsRead(user: any) {
+export async function markAllNotificationsAsRead(user: any) {
+  const userKey = getUserNotifKey(user);
+  serverNotificationsCache = serverNotificationsCache.map((n) => {
+    const set = new Set(n.readBy || []);
+    set.add(userKey);
+    return { ...n, readBy: Array.from(set) };
+  });
+  window.dispatchEvent(new Event("ticket-activity-notified"));
+
   try {
-    const userKey = getUserNotifKey(user);
-    const existing = getTicketNotifications();
-    const updated = existing.map((n) => {
-      const set = new Set(n.readBy || []);
-      set.add(userKey);
-      return { ...n, readBy: Array.from(set) };
+    await fetchWithAuth(`${BASE_URL}/notifications/read-all`, {
+      method: "PUT",
     });
-    localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("ticket-activity-notified"));
   } catch {
     // Abaikan
   }

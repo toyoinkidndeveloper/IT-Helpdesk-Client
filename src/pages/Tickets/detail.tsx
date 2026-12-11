@@ -5,515 +5,275 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   getTicketByID,
   updateTicket,
+  takeTicket,
   addTicketComment,
   Ticket,
 } from "@/services/api/tickets";
 import { notify } from "@/lib/toast";
 import { format } from "date-fns";
-import { id as localeID, ja as localeJA, enUS as localeEN } from "date-fns/locale";
+import {
+  id as localeID,
+  ja as localeJA,
+  enUS as localeEN,
+} from "date-fns/locale";
 import {
   ArrowLeft,
-  Save,
   ShieldCheck,
-  XCircle,
-  CheckCircle2,
-  AlertTriangle,
+  UserCheck,
   Lock,
+  CheckCircle2,
+  Clock,
+  RotateCcw,
 } from "lucide-react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
 import { ChatSection } from "@/pages/Portal/components/chat/ChatSection";
 import {
-  formatActorRoleLabel,
   pushTicketActivityNotification,
+  formatActorRoleLabel,
 } from "@/utils/ticketActivityNotifications";
-import { TicketNotificationListener } from "@/components/TicketNotificationListener";
 
 const adminDetailTranslations = {
   en: {
     pageTitle: "Ticket Detail",
-    loading: "Loading ticket details...",
-    failedLoad: "Failed to load ticket",
-    failedUpdate: "Failed to update ticket",
-    failedComplete: "Failed to complete ticket",
-    failedClose: "Failed to close ticket",
-    failedTake: "Failed to take ticket",
-    requestedBy: "Requested by",
-    on: "on",
-    ticketInfo: "Ticket Information",
-    manageTicket: "Manage Ticket",
-    status: "Status",
-    priority: "Priority",
-    category: "Category",
-    department: "Department",
-    assignedTo: "Assigned To",
+    lblCreated: "Created on",
+    lblRequester: "REQUESTER",
+    lblDescription: "Ticket Information",
+    lblDetails: "Manage Ticket",
+    lblStatus: "STATUS",
+    lblPriority: "PRIORITY",
+    lblCategory: "CATEGORY",
+    lblDepartment: "DEPARTMENT",
+    lblAssignedTo: "ASSIGNED TO",
     unassigned: "Unassigned",
-    saveChanges: "Save Changes",
-    doneTicket: "Done Ticket",
-    closeTicket: "Close Ticket",
-    take: "Take",
-    alreadyTaken: "has already been taken by",
+    loading: "Loading ticket details...",
+    notFound: "Ticket data not found",
+    adminControls: "Admin / Superadmin Controls",
+    adminDesc: "Take ticket or update status to sync with user:",
+    mustTakeFirst:
+      "Click 'Take Ticket' first to lock ownership and unlock the discussion.",
     finalizedNotice:
-      "This ticket is finalized (Completed / Closed). No further decisions or changes can be made.",
-    closeModalTitle: "Close Ticket Confirmation",
-    closeModalDesc:
-      "Are you sure you want to close this ticket? Closed tickets cannot be modified by the user.",
-    closeNoteLabel: "Closing Note (Optional)",
-    closeNotePlaceholder: "Add a brief resolution or closing note...",
-    btnCancel: "Cancel",
-    btnConfirmClose: "Yes, Close Ticket",
-    statusOpen: "Open",
-    statusInProgress: "In Progress",
-    statusWaiting: "Waiting for User",
-    statusResolved: "Done (Resolved)",
-    statusClosed: "Closed",
-    statusCancelled: "Cancelled",
-    prioLow: "Low",
-    prioMedium: "Medium",
-    prioHigh: "High",
+      "This ticket is finalized / closed. No further actions can be taken.",
+    cancelledNotice:
+      "This ticket was cancelled by the user and is permanently closed.",
+    btnTakeTicket: "Take Ticket",
+    btnInProgress: "In Progress",
+    btnResolved: "Done / Resolved",
+    btnClosed: "Close Ticket",
+    btnReopen: "Reopen Ticket",
+    alreadyTaken: "is already taken by",
+    confirmTaken: "Ticket successfully taken by",
+    failedTake: "Failed to take ticket",
+    statusUpdated: "Ticket status updated to",
+    statusFailed: "Failed to update ticket status",
+    priorityUpdated: "Priority updated to",
+    priorityFailed: "Failed to update priority",
+    statusOpen: "OPEN",
+    statusPending: "IN PROGRESS",
+    statusResolved: "RESOLVED",
+    statusClosed: "CLOSED",
+    statusCancelled: "CANCELLED",
     prioCritical: "Critical",
-    confirmPrefix: "Confirmation",
-    confirmBy: "by",
-    confirmStatusUpdated: "Ticket status updated to",
-    confirmPriorityLabel: "Priority",
-    confirmDone: "Ticket confirmed as COMPLETED (Done / Resolved)",
-    confirmClosed: "Ticket confirmed as CLOSED",
-    confirmNotePrefix: "Note",
-    confirmTaken: "Ticket taken and handling started",
+    prioHigh: "High",
+    prioMedium: "Medium",
+    prioLow: "Low",
   },
   id: {
     pageTitle: "Detail Tiket",
+    lblCreated: "Diajukan pada",
+    lblRequester: "PEMOHON (USER)",
+    lblDescription: "Informasi Tiket",
+    lblDetails: "Kelola Tiket",
+    lblStatus: "STATUS",
+    lblPriority: "PRIORITAS",
+    lblCategory: "KATEGORI",
+    lblDepartment: "DEPARTEMEN",
+    lblAssignedTo: "DITUGASKAN KEPADA",
+    unassigned: "Belum Diambil (Unassigned)",
     loading: "Memuat detail tiket...",
-    failedLoad: "Gagal memuat detail tiket",
-    failedUpdate: "Gagal memperbarui tiket",
-    failedComplete: "Gagal menyelesaikan tiket",
-    failedClose: "Gagal menutup tiket",
-    failedTake: "Gagal mengambil (Take) tiket",
-    requestedBy: "Diajukan oleh",
-    on: "pada",
-    ticketInfo: "Informasi Tiket",
-    manageTicket: "Kelola Tiket",
-    status: "Status",
-    priority: "Prioritas",
-    category: "Kategori",
-    department: "Departemen",
-    assignedTo: "Ditugaskan Kepada",
-    unassigned: "Belum Ditugaskan",
-    saveChanges: "Simpan Perubahan",
-    doneTicket: "Selesaikan Tiket (Done)",
-    closeTicket: "Tutup Tiket (Close)",
-    take: "Take",
-    alreadyTaken: "sudah diambil oleh",
+    notFound: "Data tiket tidak ditemukan",
+    adminControls: "Kontrol Admin / Superadmin",
+    adminDesc: "Ambil (Take) tiket atau perbarui status penanganan:",
+    mustTakeFirst:
+      "Tekan tombol 'Take Tiket' terlebih dahulu untuk mengunci PIC dan membuka kolom chat.",
     finalizedNotice:
       "Tiket ini sudah selesai / ditutup. Tidak ada pilihan keputusan lainnya.",
-    closeModalTitle: "Konfirmasi Tutup Tiket",
-    closeModalDesc:
-      "Apakah Anda yakin ingin menutup tiket ini? Tiket yang sudah ditutup tidak dapat diubah lagi oleh pengguna.",
-    closeNoteLabel: "Catatan Penutupan (Opsional)",
-    closeNotePlaceholder: "Tambahkan catatan penyelesaian singkat...",
-    btnCancel: "Batal",
-    btnConfirmClose: "Ya, Tutup Tiket",
-    statusOpen: "Belum Diproses (Open)",
-    statusInProgress: "Dalam Proses (In Progress)",
-    statusWaiting: "Menunggu Pengguna",
-    statusResolved: "Selesai (Resolved)",
-    statusClosed: "Ditutup (Closed)",
-    statusCancelled: "Dibatalkan (Cancelled)",
-    prioLow: "Rendah",
-    prioMedium: "Sedang",
-    prioHigh: "Tinggi",
+    cancelledNotice:
+      "Tiket ini telah dibatalkan oleh pengguna dan ditutup permanen.",
+    btnTakeTicket: "Take Tiket",
+    btnInProgress: "Proses (In Progress)",
+    btnResolved: "Selesai (Resolved)",
+    btnClosed: "Tutup (Closed)",
+    btnReopen: "Buka Kembali (Reopen)",
+    alreadyTaken: "sudah diambil oleh",
+    confirmTaken: "Tiket berhasil diambil oleh",
+    failedTake: "Gagal mengambil (Take) tiket",
+    statusUpdated: "Status tiket diperbarui menjadi",
+    statusFailed: "Gagal memperbarui status tiket",
+    priorityUpdated: "Prioritas diperbarui menjadi",
+    priorityFailed: "Gagal memperbarui prioritas",
+    statusOpen: "BELUM DIPROSES",
+    statusPending: "DALAM PROSES",
+    statusResolved: "SELESAI (RESOLVED)",
+    statusClosed: "DITUTUP (CLOSED)",
+    statusCancelled: "DIBATALKAN",
     prioCritical: "Kritis",
-    confirmPrefix: "Konfirmasi",
-    confirmBy: "oleh",
-    confirmStatusUpdated: "Status tiket diperbarui menjadi",
-    confirmPriorityLabel: "Prioritas",
-    confirmDone: "Tiket dikonfirmasi SELESAI (Done / Resolved)",
-    confirmClosed: "Tiket dikonfirmasi DITUTUP (Closed)",
-    confirmNotePrefix: "Catatan",
-    confirmTaken: "Tiket diambil (Take) dan mulai ditangani",
+    prioHigh: "Tinggi",
+    prioMedium: "Sedang",
+    prioLow: "Rendah",
   },
   ja: {
     pageTitle: "チケット詳細",
-    loading: "チケットの詳細を読み込み中...",
-    failedLoad: "チケットの読み込みに失敗しました",
-    failedUpdate: "チケットの更新に失敗しました",
-    failedComplete: "チケットの完了に失敗しました",
-    failedClose: "チケットのクローズに失敗しました",
-    failedTake: "チケットの担当に失敗しました",
-    requestedBy: "申請者:",
-    on: "日時:",
-    ticketInfo: "チケット情報",
-    manageTicket: "チケット管理",
-    status: "ステータス",
-    priority: "優先度",
-    category: "カテゴリ",
-    department: "部署",
-    assignedTo: "担当者",
+    lblCreated: "作成日時",
+    lblRequester: "申請者",
+    lblDescription: "説明",
+    lblDetails: "チケット詳細",
+    lblStatus: "ステータス",
+    lblPriority: "優先度",
+    lblCategory: "カテゴリ",
+    lblDepartment: "部署",
+    lblAssignedTo: "担当者",
     unassigned: "未割り当て",
-    saveChanges: "変更を保存",
-    doneTicket: "完了にする (Done)",
-    closeTicket: "チケットを閉じる (Close)",
-    take: "担当 (Take)",
-    alreadyTaken: "はすでに担当されています:",
+    loading: "チケット詳細を読み込み中...",
+    notFound: "チケットデータが見つかりません",
+    adminControls: "管理者コントロール",
+    adminDesc: "チケットを担当 (Take) またはステータスを更新:",
+    mustTakeFirst:
+      "先に「チケットを担当 (Take)」をクリックして担当者を確定し、チャットを有効化してください。",
     finalizedNotice:
-      "このチケットは完了またはクローズされたため、これ以上の操作や変更はできません。",
-    closeModalTitle: "チケットクローズの確認",
-    closeModalDesc:
-      "このチケットを閉じてもよろしいですか？閉じたチケットはユーザーから変更できなくなります。",
-    closeNoteLabel: "クローズメモ（任意）",
-    closeNotePlaceholder: "解決内容やメモを入力...",
-    btnCancel: "キャンセル",
-    btnConfirmClose: "はい、チケットを閉じる",
-    statusOpen: "未対応 (Open)",
-    statusInProgress: "進行中 (In Progress)",
-    statusWaiting: "ユーザー待ち",
-    statusResolved: "解決済み (Resolved)",
-    statusClosed: "完了 (Closed)",
+      "このチケットは完了またはクローズされています。",
+    cancelledNotice:
+      "このチケットはユーザーによりキャンセルされました。",
+    btnTakeTicket: "チケットを担当 (Take)",
+    btnInProgress: "進行中",
+    btnResolved: "完了 (Resolved)",
+    btnClosed: "クローズ (Closed)",
+    btnReopen: "再開 (Reopen)",
+    alreadyTaken: "は既に次の担当者が対応中です:",
+    confirmTaken: "チケットを担当しました:",
+    failedTake: "チケットの担当に失敗しました",
+    statusUpdated: "ステータスが更新されました:",
+    statusFailed: "ステータスの更新に失敗しました",
+    priorityUpdated: "優先度が更新されました:",
+    priorityFailed: "優先度の更新に失敗しました",
+    statusOpen: "未対応",
+    statusPending: "進行中",
+    statusResolved: "解決済み",
+    statusClosed: "完了",
     statusCancelled: "キャンセル済み",
-    prioLow: "低",
-    prioMedium: "中",
-    prioHigh: "高",
     prioCritical: "緊急",
-    confirmPrefix: "確認",
-    confirmBy: "担当者:",
-    confirmStatusUpdated: "チケットのステータスが更新されました:",
-    confirmPriorityLabel: "優先度",
-    confirmDone: "チケットが完了（解決済み）として確認されました",
-    confirmClosed: "チケットがクローズ（完了）として確認されました",
-    confirmNotePrefix: "メモ",
-    confirmTaken: "チケットを担当し、対応を開始しました",
+    prioHigh: "高",
+    prioMedium: "中",
+    prioLow: "低",
   },
 };
 
 export default function TicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
 
   const { language } = useLanguage();
-  const savedLang =
-    typeof window !== "undefined"
-      ? localStorage.getItem("dms-qa-language")
-      : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || "id") as "en" | "id" | "ja";
   const t = adminDetailTranslations[activeLang] || adminDetailTranslations.en;
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState("");
-  const [priority, setPriority] = useState("");
   const [updating, setUpdating] = useState(false);
-
-  // State untuk CloseTicketModal
-  const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
-  const [closeNote, setCloseNote] = useState("");
-
-  const getStatusLabel = useCallback(
-    (st: string) => {
-      const clean = String(st || "").toUpperCase();
-      switch (clean) {
-        case "OPEN":
-          return t.statusOpen;
-        case "PENDING":
-        case "IN PROGRESS":
-          return t.statusInProgress;
-        case "WAITING FOR USER":
-          return t.statusWaiting;
-        case "RESOLVED":
-          return t.statusResolved;
-        case "CLOSED":
-          return t.statusClosed;
-        case "CANCELLED":
-          return t.statusCancelled;
-        default:
-          return st;
-      }
-    },
-    [t]
-  );
-
-  const getPriorityLabel = useCallback(
-    (prio: string) => {
-      const clean = String(prio || "").toUpperCase();
-      switch (clean) {
-        case "LOW":
-          return t.prioLow;
-        case "MEDIUM":
-          return t.prioMedium;
-        case "HIGH":
-          return t.prioHigh;
-        case "CRITICAL":
-          return t.prioCritical;
-        default:
-          return prio;
-      }
-    },
-    [t]
-  );
 
   const fetchTicket = useCallback(
     async (silent = false) => {
       if (!id) return;
       if (!silent) setLoading(true);
       try {
-        const data = await getTicketByID(id);
-        setTicket(data);
-        setStatus(String(data.status || "OPEN").toUpperCase());
-        setPriority(String(data.priority || "MEDIUM").toUpperCase());
-      } catch (err: any) {
-        if (!silent) {
-          notify.error(err?.message || t.failedLoad);
-          navigate("/tickets");
+        const apiData = await getTicketByID(id);
+        if (apiData && (apiData.id || apiData.title)) {
+          setTicket(apiData);
+          if (!silent) setLoading(false);
+          return;
         }
-      } finally {
-        if (!silent) setLoading(false);
+      } catch (err) {
+        console.warn("Gagal memuat detail tiket:", err);
+      }
+      if (!silent) {
+        notify.error(t.notFound);
+        navigate("/tickets");
+        setLoading(false);
       }
     },
-    [id, navigate, t.failedLoad]
+    [id, navigate, t.notFound]
   );
 
   useEffect(() => {
-    if (!id) return;
     fetchTicket(false);
+  }, [fetchTicket]);
 
-    const onSync = () => fetchTicket(true);
-    const interval = setInterval(() => fetchTicket(true), 3000);
-
-    window.addEventListener("tickets-updated", onSync);
-    window.addEventListener("storage", onSync);
-
+  // Sinkronisasi otomatis lintas akun & perangkat setiap 3.5 detik
+  useEffect(() => {
+    if (!id) return;
+    const handleSync = () => fetchTicket(true);
+    window.addEventListener("tickets-updated", handleSync);
+    const interval = setInterval(handleSync, 3500);
     return () => {
-      window.removeEventListener("tickets-updated", onSync);
-      window.removeEventListener("storage", onSync);
+      window.removeEventListener("tickets-updated", handleSync);
       clearInterval(interval);
     };
   }, [id, fetchTicket]);
 
-  const actorName =
-    authUser?.fullName || authUser?.username || "System Admin";
-  const actorRole = formatActorRoleLabel(authUser);
-  const ticketNumberLabel =
-    ticket?.ticketNumber || (id ? `TKT-${id}` : "TICKET");
-
-  const broadcastConfirmation = async (
-    actionType: "TAKE" | "DONE" | "CLOSE" | "STATUS_UPDATE",
-    detailText: string
-  ) => {
-    if (!id || !ticket) return;
-    pushTicketActivityNotification({
-      ticketId: id,
-      ticketNumber: ticketNumberLabel,
-      ticketTitle: ticket.title || "-",
-      actionType,
-      actorId: authUser?.id,
-      actorName,
-      actorRole,
-      requesterId: ticket.requester?.id ?? ticket.requesterId,
-      requesterUsername: ticket.requester?.username,
-      detailText,
-    });
-
-    notify.success(
-      `[${ticketNumberLabel}] ${detailText} (${actorName} - ${actorRole})`
-    );
-
-    const commentText =
-      activeLang === "ja"
-        ? `[${t.confirmPrefix}: ${actorRole}] ${detailText}（${t.confirmBy} ${actorName} / ${actorRole}）`
-        : `[${t.confirmPrefix} ${actorRole}] ${detailText} ${t.confirmBy} ${actorName} (${actorRole})`;
-
-    try {
-      await addTicketComment(id, commentText, {
-        id: authUser?.id,
-        fullName: actorName,
-        username: authUser?.username,
-        role: authUser?.role,
-      });
-    } catch {
-      // Abaikan jika gagal menulis log komentar agar aksi utama tetap dianggap sukses
+  const getStatusText = (status: string) => {
+    const clean = String(status || "").toUpperCase();
+    switch (clean) {
+      case "RESOLVED":
+        return t.statusResolved;
+      case "CLOSED":
+        return t.statusClosed;
+      case "PENDING":
+      case "IN PROGRESS":
+        return t.statusPending;
+      case "CANCELLED":
+      case "CANCELED":
+        return t.statusCancelled;
+      case "OPEN":
+      default:
+        return t.statusOpen;
     }
   };
 
-  const upperTicketStatus = String(ticket?.status || "").toUpperCase();
-  const isTicketFinalized =
-    upperTicketStatus === "RESOLVED" ||
-    upperTicketStatus === "CLOSED" ||
-    upperTicketStatus === "CANCELLED";
-
-  const handleUpdateStatus = async () => {
-    if (!id || !ticket || updating || isTicketFinalized) return;
-    setUpdating(true);
-    try {
-      const normalizedStatus = String(status).toUpperCase();
-      const normalizedPriority = String(priority).toUpperCase();
-
-      await updateTicket(id, {
-        status: normalizedStatus,
-        priority: normalizedPriority,
-        ...(normalizedStatus === "RESOLVED"
-          ? { resolvedAt: new Date().toISOString() }
-          : {}),
-        ...(normalizedStatus === "CLOSED"
-          ? { closedAt: new Date().toISOString() }
-          : {}),
-      });
-
-      await fetchTicket(true);
-      window.dispatchEvent(new Event("tickets-updated"));
-
-      const actionType =
-        normalizedStatus === "RESOLVED"
-          ? "DONE"
-          : normalizedStatus === "CLOSED"
-          ? "CLOSE"
-          : "STATUS_UPDATE";
-
-      await broadcastConfirmation(
-        actionType,
-        `${t.confirmStatusUpdated} ${getStatusLabel(
-          normalizedStatus
-        )} (${t.confirmPriorityLabel}: ${getPriorityLabel(normalizedPriority)})`
-      );
-    } catch (err: any) {
-      notify.error(err?.message || t.failedUpdate);
-    } finally {
-      setUpdating(false);
+  const getStatusColor = (status: string) => {
+    const clean = String(status || "").toUpperCase();
+    switch (clean) {
+      case "CLOSED":
+      case "RESOLVED":
+        return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200/60";
+      case "PENDING":
+      case "IN PROGRESS":
+        return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/60";
+      case "CANCELLED":
+      case "CANCELED":
+        return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/60";
+      case "OPEN":
+      default:
+        return "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200/60";
     }
   };
 
-  const handleMarkDoneTicket = async () => {
-    if (!id || !ticket || updating || isTicketFinalized) return;
-    setUpdating(true);
-    try {
-      await updateTicket(id, {
-        status: "RESOLVED",
-        priority: String(priority || ticket.priority || "MEDIUM").toUpperCase(),
-        assigneeId: ticket.assigneeId ?? authUser?.id,
-        assignee: ticket.assignee || {
-          id: authUser?.id,
-          fullName: actorName,
-          username: authUser?.username,
-        },
-        resolvedAt: new Date().toISOString(),
-      });
-
-      setStatus("RESOLVED");
-      await fetchTicket(true);
-      window.dispatchEvent(new Event("tickets-updated"));
-
-      await broadcastConfirmation("DONE", t.confirmDone);
-    } catch (err: any) {
-      notify.error(err?.message || t.failedComplete);
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  const handleConfirmCloseTicket = async () => {
-    if (!id || !ticket || updating || isTicketFinalized) return;
-    setUpdating(true);
-    try {
-      await updateTicket(id, {
-        status: "CLOSED",
-        priority: String(priority || ticket.priority || "MEDIUM").toUpperCase(),
-        assigneeId: ticket.assigneeId ?? authUser?.id,
-        assignee: ticket.assignee || {
-          id: authUser?.id,
-          fullName: actorName,
-          username: authUser?.username,
-        },
-        closedAt: new Date().toISOString(),
-      });
-
-      setStatus("CLOSED");
-      setIsCloseModalOpen(false);
-      await fetchTicket(true);
-      window.dispatchEvent(new Event("tickets-updated"));
-
-      const noteSuffix = closeNote.trim()
-        ? ` — ${t.confirmNotePrefix}: ${closeNote.trim()}`
-        : "";
-      await broadcastConfirmation("CLOSE", `${t.confirmClosed}${noteSuffix}`);
-      setCloseNote("");
-    } catch (err: any) {
-      notify.error(err?.message || t.failedClose);
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  const rawRole =
-    typeof authUser?.role === "object"
-      ? (authUser.role as any)?.name
-      : authUser?.role;
-
-  const normalizedRole = String(rawRole || "")
-    .toLowerCase()
-    .replace(/[\s_-]/g, "");
-
-  const isStaff = [
-    "admin",
-    "systemadmin",
-    "administrator",
-    "itadmin",
-    "superadmin",
-    "superadministrator",
-  ].includes(normalizedRole);
-
-  const isTicketTaken = Boolean(
-    ticket?.assigneeId ||
-      (ticket?.assignee &&
-        (ticket.assignee.id ||
-          (ticket.assignee.fullName &&
-            ticket.assignee.fullName !== "Unassigned")))
-  );
-
-  const handleAssignToMe = async () => {
-    if (!authUser || !id || !ticket || updating || isTicketFinalized) return;
-    if (isTicketTaken) {
-      notify.info(
-        `${ticketNumberLabel} ${t.alreadyTaken} ${
-          ticket.assignee?.fullName || ticket.assignee?.username
-        }`
-      );
-      return;
-    }
-
-    setUpdating(true);
-    try {
-      const payload: any = {
-        assigneeId: authUser.id,
-        assignee: {
-          id: authUser.id,
-          fullName: actorName,
-          username: authUser.username,
-        },
-      };
-
-      if (String(ticket.status).toUpperCase() === "OPEN") {
-        payload.status = "IN PROGRESS";
-      }
-
-      await updateTicket(id, payload);
-      await fetchTicket(true);
-      window.dispatchEvent(new Event("tickets-updated"));
-
-      await broadcastConfirmation("TAKE", t.confirmTaken);
-    } catch (err: any) {
-      notify.error(err?.message || t.failedTake);
-    } finally {
-      setUpdating(false);
+  const getPriorityColor = (priority: string) => {
+    const clean = String(priority || "").toUpperCase();
+    switch (clean) {
+      case "CRITICAL":
+        return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/60";
+      case "HIGH":
+        return "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200/60";
+      case "MEDIUM":
+        return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/60";
+      case "LOW":
+      default:
+        return "bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200/60";
     }
   };
 
@@ -529,27 +289,13 @@ export default function TicketDetail() {
     return format(dateObj, "MMM d, yyyy HH:mm", { locale: localeEN });
   };
 
-  const getStatusBadgeStyle = (st: string) => {
-    const clean = String(st || "").toUpperCase();
-    switch (clean) {
-      case "CLOSED":
-      case "RESOLVED":
-        return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200/60";
-      case "PENDING":
-      case "IN PROGRESS":
-        return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/60";
-      case "CANCELLED":
-        return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/60";
-      default:
-        return "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border-amber-200/60";
-    }
-  };
-
   if (loading) {
     return (
       <Layout title={t.pageTitle}>
-        <div className="text-center py-20 text-slate-500 font-semibold animate-pulse">
-          {t.loading}
+        <div className="container mx-auto p-4">
+          <div className="text-center py-20 text-slate-500 font-semibold animate-pulse">
+            {t.loading}
+          </div>
         </div>
       </Layout>
     );
@@ -557,58 +303,192 @@ export default function TicketDetail() {
 
   if (!ticket) return null;
 
+  const upperStatus = String(ticket.status || "").toUpperCase();
+  const isTicketCancelled =
+    upperStatus === "CANCELLED" || upperStatus === "CANCELED";
+  const isTicketFinalized =
+    upperStatus === "RESOLVED" ||
+    upperStatus === "CLOSED" ||
+    isTicketCancelled;
+
+  const isTicketTaken = Boolean(
+    ticket.assigneeId ||
+      ticket.takenAt ||
+      (ticket.assignee &&
+        (ticket.assignee.id ||
+          (ticket.assignee.fullName &&
+            ticket.assignee.fullName !== "Unassigned")))
+  );
+
+  const ticketNumberLabel = ticket.ticketNumber || `TKT-${ticket.id}`;
+  const actorName = authUser?.fullName || authUser?.username || "Admin";
+  const actorRole = formatActorRoleLabel(authUser);
+
+  const handleAssignToMe = async () => {
+    if (!authUser || !id || updating || isTicketFinalized) return;
+
+    if (isTicketTaken) {
+      notify.info(
+        `${ticketNumberLabel} ${t.alreadyTaken} ${
+          ticket.assignee?.fullName || ticket.assignee?.username || "Staff"
+        }`
+      );
+      return;
+    }
+
+    setUpdating(true);
+    try {
+      await takeTicket(ticket.id ?? id);
+      await fetchTicket(true);
+      pushTicketActivityNotification({
+        ticketId: ticket.id ?? id,
+        ticketNumber: ticketNumberLabel,
+        ticketTitle: ticket.title,
+        actionType: "TAKE",
+        actorId: authUser.id,
+        actorName,
+        actorRole,
+        requesterId: ticket.requesterId ?? ticket.requester?.id,
+        requesterUsername: ticket.requester?.username,
+        detailText: `Tiket diambil (Take) oleh ${actorName}`,
+      });
+      window.dispatchEvent(new Event("tickets-updated"));
+      notify.success(
+        `[${ticketNumberLabel}] ${t.confirmTaken} ${actorName} (${actorRole})`
+      );
+    } catch (err: any) {
+      notify.error(err?.message || t.failedTake);
+      await fetchTicket(true);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleStatusChange = async (newStatus: string) => {
+    if (!id || updating) return;
+    setUpdating(true);
+    try {
+      await updateTicket(ticket.id ?? id, { status: newStatus });
+
+      const cleanNew = newStatus.toUpperCase();
+      let confirmMsg = `[Confirmation ${actorRole}] Ticket status updated to ${cleanNew} by ${actorName}`;
+      let actionType: "DONE" | "CLOSE" | "REOPEN" | "STATUS_UPDATE" =
+        "STATUS_UPDATE";
+
+      if (cleanNew === "RESOLVED") {
+        confirmMsg = `[Confirmation ${actorRole}] Ticket confirmed as COMPLETED by ${actorName}`;
+        actionType = "DONE";
+      } else if (cleanNew === "CLOSED") {
+        confirmMsg = `[Confirmation ${actorRole}] Ticket confirmed as CLOSED by ${actorName}`;
+        actionType = "CLOSE";
+      } else if (cleanNew === "IN PROGRESS" && isTicketFinalized) {
+        confirmMsg = `[Confirmation ${actorRole}] Ticket reopened by ${actorName}`;
+        actionType = "REOPEN";
+      }
+
+      try {
+        await addTicketComment(ticket.id ?? id, confirmMsg);
+      } catch {
+        // Abaikan jika log komentar opsional gagal tertulis
+      }
+
+      await fetchTicket(true);
+      pushTicketActivityNotification({
+        ticketId: ticket.id ?? id,
+        ticketNumber: ticketNumberLabel,
+        ticketTitle: ticket.title,
+        actionType,
+        actorId: authUser?.id,
+        actorName,
+        actorRole,
+        requesterId: ticket.requesterId ?? ticket.requester?.id,
+        requesterUsername: ticket.requester?.username,
+        detailText: confirmMsg,
+      });
+
+      window.dispatchEvent(new Event("tickets-updated"));
+      notify.success(`${t.statusUpdated} ${getStatusText(newStatus)}`);
+    } catch (err: any) {
+      notify.error(err?.message || t.statusFailed);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handlePriorityChange = async (newPriority: string) => {
+    if (!id || updating || isTicketFinalized) return;
+    setUpdating(true);
+    try {
+      await updateTicket(ticket.id ?? id, { priority: newPriority });
+      await fetchTicket(true);
+      notify.success(`${t.priorityUpdated} ${newPriority}`);
+    } catch (err: any) {
+      notify.error(err?.message || t.priorityFailed);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   return (
     <Layout title={t.pageTitle}>
-      <div className="container mx-auto p-4 sm:p-6 space-y-6 max-w-6xl text-left">
+      <div className="container mx-auto p-4 space-y-6 text-left animate-pageEntrance">
+        {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
               onClick={() => navigate("/tickets")}
             >
               <ArrowLeft className="h-5 w-5 text-slate-700 dark:text-slate-300" />
             </Button>
             <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                   {ticket.title}
                 </h2>
                 <Badge
                   variant="outline"
-                  className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-md tracking-wider border uppercase ${getStatusBadgeStyle(
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider border uppercase ${getStatusColor(
                     ticket.status
                   )}`}
                 >
-                  {getStatusLabel(ticket.status)}
+                  {getStatusText(ticket.status)}
                 </Badge>
               </div>
-              <p className="text-muted-foreground text-sm flex flex-wrap items-center gap-2 mt-1">
+              <p className="text-muted-foreground text-xs sm:text-sm flex flex-wrap items-center gap-2 mt-1">
                 <span className="font-mono text-blue-600 dark:text-blue-400 font-bold">
                   {ticketNumberLabel}
                 </span>
                 <span>•</span>
                 <span>
-                  {t.requestedBy}{" "}
-                  <strong className="font-semibold text-slate-700 dark:text-slate-300">
-                    {ticket.requester?.fullName ||
-                      ticket.requester?.username ||
-                      "User"}
-                  </strong>{" "}
-                  {t.on} {formatDateLocalized(ticket.createdAt)}
+                  {t.lblCreated} {formatDateLocalized(ticket.createdAt)}
                 </span>
               </p>
             </div>
           </div>
+
+          {!isTicketTaken && !isTicketFinalized && (
+            <Button
+              disabled={updating}
+              onClick={handleAssignToMe}
+              className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs gap-2 cursor-pointer shadow-sm"
+            >
+              <UserCheck className="h-4 w-4" />
+              {t.btnTakeTicket}
+            </Button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 space-y-6">
-            <Card className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+        {/* MAIN GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* KOLOM KIRI: INFORMASI TIKET & DISKUSI */}
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xs">
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg font-bold text-slate-800 dark:text-slate-100">
-                  {t.ticketInfo}
+                <CardTitle className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-200">
+                  {t.lblDescription}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -618,252 +498,207 @@ export default function TicketDetail() {
               </CardContent>
             </Card>
 
-            <div className="relative h-[560px] w-full flex flex-col overflow-hidden rounded-2xl">
+            <div className="relative h-[560px] w-full flex flex-col overflow-hidden">
               <ChatSection
-                ticketId={id as string}
+                ticketId={String(ticket.id ?? id)}
                 ticketStatus={ticket.status}
                 currentUserId={authUser?.id}
                 isTicketTaken={isTicketTaken}
                 requesterId={ticket.requesterId ?? ticket.requester?.id}
-                isStaffView={isStaff}
+                isStaffView={true}
               />
             </div>
           </div>
 
+          {/* KOLOM KANAN: KELOLA TIKET & KONTROL ADMIN */}
           <div className="space-y-6">
-            <Card className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                  {t.manageTicket}
+            <Card className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xs">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  {t.lblDetails}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                {isTicketFinalized ? (
-                  <>
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                        {t.status}
-                      </div>
-                      <div>
-                        <Badge
-                          variant="outline"
-                          className={`text-[11px] font-extrabold px-2.5 py-1 rounded-md tracking-wider border uppercase ${getStatusBadgeStyle(
-                            ticket.status
-                          )}`}
-                        >
-                          {getStatusLabel(ticket.status)}
-                        </Badge>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                        {t.priority}
-                      </div>
-                      <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                        {getPriorityLabel(ticket.priority)}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
-                      <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                      <span>{t.finalizedNotice}</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                        {t.status}
-                      </div>
-                      <Select value={status} onValueChange={setStatus}>
-                        <SelectTrigger className="rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800">
-                          <SelectValue placeholder={t.status} />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          <SelectItem value="OPEN">{t.statusOpen}</SelectItem>
-                          <SelectItem value="IN PROGRESS">
-                            {t.statusInProgress}
-                          </SelectItem>
-                          <SelectItem value="WAITING FOR USER">
-                            {t.statusWaiting}
-                          </SelectItem>
-                          <SelectItem value="RESOLVED">
-                            {t.statusResolved}
-                          </SelectItem>
-                          <SelectItem value="CLOSED">
-                            {t.statusClosed}
-                          </SelectItem>
-                          <SelectItem value="CANCELLED">
-                            {t.statusCancelled}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                        {t.priority}
-                      </div>
-                      <Select value={priority} onValueChange={setPriority}>
-                        <SelectTrigger className="rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800">
-                          <SelectValue placeholder={t.priority} />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          <SelectItem value="LOW">{t.prioLow}</SelectItem>
-                          <SelectItem value="MEDIUM">{t.prioMedium}</SelectItem>
-                          <SelectItem value="HIGH">{t.prioHigh}</SelectItem>
-                          <SelectItem value="CRITICAL">
-                            {t.prioCritical}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <Button
-                      className="w-full mt-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs cursor-pointer"
-                      onClick={handleUpdateStatus}
-                      disabled={
-                        updating ||
-                        (status === upperTicketStatus &&
-                          priority ===
-                            String(ticket.priority).toUpperCase())
-                      }
-                    >
-                      <Save className="h-4 w-4 mr-2" />
-                      {t.saveChanges}
-                    </Button>
-
-                    <Button
-                      className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs cursor-pointer"
-                      disabled={updating}
-                      onClick={handleMarkDoneTicket}
-                    >
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                      {t.doneTicket}
-                    </Button>
-
-                    <Button
-                      variant="destructive"
-                      className="w-full rounded-xl font-bold shadow-xs cursor-pointer"
-                      disabled={updating}
-                      onClick={() => setIsCloseModalOpen(true)}
-                    >
-                      <XCircle className="h-4 w-4 mr-2" />
-                      {t.closeTicket}
-                    </Button>
-                  </>
-                )}
-
-                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3.5 mt-4">
-                  <div>
-                    <div className="text-slate-400 mb-1 text-[10px] uppercase font-bold tracking-wider">
-                      {t.category}
-                    </div>
-                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      {ticket.category?.name || "-"}
-                    </div>
+              <CardContent className="space-y-4 text-sm">
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblStatus}
                   </div>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider border uppercase ${getStatusColor(
+                      ticket.status
+                    )}`}
+                  >
+                    {getStatusText(ticket.status)}
+                  </Badge>
+                </div>
 
-                  <div>
-                    <div className="text-slate-400 mb-1 text-[10px] uppercase font-bold tracking-wider">
-                      {t.department}
-                    </div>
-                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      {ticket.department?.name || "-"}
-                    </div>
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblPriority}
                   </div>
+                  {!isTicketFinalized ? (
+                    <select
+                      disabled={updating}
+                      value={String(ticket.priority || "LOW").toUpperCase()}
+                      onChange={(e) => handlePriorityChange(e.target.value)}
+                      className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-none cursor-pointer ${getPriorityColor(
+                        ticket.priority
+                      )}`}
+                    >
+                      <option value="LOW">{t.prioLow}</option>
+                      <option value="MEDIUM">{t.prioMedium}</option>
+                      <option value="HIGH">{t.prioHigh}</option>
+                      <option value="CRITICAL">{t.prioCritical}</option>
+                    </select>
+                  ) : (
+                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                      {String(ticket.priority || "").toUpperCase() === "CRITICAL"
+                        ? t.prioCritical
+                        : String(ticket.priority || "").toUpperCase() === "HIGH"
+                        ? t.prioHigh
+                        : String(ticket.priority || "").toUpperCase() ===
+                          "MEDIUM"
+                        ? t.prioMedium
+                        : t.prioLow}
+                    </div>
+                  )}
+                </div>
 
-                  <div>
-                    <div className="text-slate-400 mb-1 text-[10px] uppercase font-bold tracking-wider">
-                      {t.assignedTo}
-                    </div>
-                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2">
-                      <span>
-                        {ticket.assignee?.fullName ||
-                          ticket.assignee?.username ||
-                          t.unassigned}
-                      </span>
-                      {!isTicketTaken &&
-                        isStaff &&
-                        !isTicketFinalized && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={handleAssignToMe}
-                            disabled={updating}
-                            className="h-7 px-2.5 text-xs font-bold rounded-lg border-blue-200 text-blue-600 hover:bg-blue-600 hover:text-white cursor-pointer"
-                          >
-                            {t.take}
-                          </Button>
-                        )}
-                    </div>
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblRequester}
+                  </div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-300">
+                    {ticket.requester?.fullName ||
+                      ticket.requester?.username ||
+                      "-"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblCategory}
+                  </div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-300">
+                    {ticket.category?.name || "-"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblDepartment}
+                  </div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-300">
+                    {ticket.department?.name || "-"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                    {t.lblAssignedTo}
+                  </div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-300">
+                    {ticket.assignee?.fullName &&
+                    ticket.assignee?.fullName !== "Unassigned"
+                      ? ticket.assignee.fullName
+                      : ticket.assignee?.username || t.unassigned}
                   </div>
                 </div>
               </CardContent>
             </Card>
+
+            {/* PANEL KONTROL ADMIN / SUPERADMIN */}
+            <Card className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
+                <ShieldCheck className="h-4 w-4" />
+                {t.adminControls}
+              </div>
+
+              {isTicketCancelled ? (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white/80 dark:bg-slate-950/70 p-3 flex items-start gap-2.5 text-xs text-rose-600 dark:text-rose-400">
+                  <Lock className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{t.cancelledNotice}</span>
+                </div>
+              ) : isTicketFinalized ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
+                    <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                    <span>{t.finalizedNotice}</span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={updating}
+                    onClick={() => handleStatusChange("IN PROGRESS")}
+                    className="w-full text-xs font-bold rounded-xl border-blue-200 text-blue-600 hover:bg-blue-600 hover:text-white cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                    {t.btnReopen}
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {!isTicketTaken ? t.mustTakeFirst : t.adminDesc}
+                  </p>
+
+                  {!isTicketTaken && (
+                    <Button
+                      size="sm"
+                      disabled={updating}
+                      onClick={handleAssignToMe}
+                      className="w-full text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                      {t.btnTakeTicket}
+                    </Button>
+                  )}
+
+                  {isTicketTaken && (
+                    <div className="flex flex-col gap-2">
+                      {upperStatus !== "IN PROGRESS" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={updating}
+                          onClick={() => handleStatusChange("IN PROGRESS")}
+                          className="w-full text-xs font-bold rounded-xl border-blue-200 hover:bg-blue-600 hover:text-white cursor-pointer"
+                        >
+                          <Clock className="h-3.5 w-3.5 mr-1.5" />
+                          {t.btnInProgress}
+                        </Button>
+                      )}
+
+                      <Button
+                        size="sm"
+                        disabled={updating}
+                        onClick={() => handleStatusChange("RESOLVED")}
+                        className="w-full text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
+                        {t.btnResolved}
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={updating}
+                        onClick={() => handleStatusChange("CLOSED")}
+                        className="w-full text-xs font-bold rounded-xl border-slate-300 dark:border-slate-700 hover:bg-slate-800 hover:text-white cursor-pointer"
+                      >
+                        <Lock className="h-3.5 w-3.5 mr-1.5" />
+                        {t.btnClosed}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
           </div>
         </div>
       </div>
-
-      {/* Close Ticket Confirmation Modal */}
-      {isCloseModalOpen && !isTicketFinalized && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {t.closeModalTitle}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  {t.closeModalDesc}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {t.closeNoteLabel}
-              </label>
-              <textarea
-                rows={3}
-                value={closeNote}
-                onChange={(e) => setCloseNote(e.target.value)}
-                placeholder={t.closeNotePlaceholder}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/40"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                variant="outline"
-                disabled={updating}
-                onClick={() => {
-                  setIsCloseModalOpen(false);
-                  setCloseNote("");
-                }}
-                className="rounded-xl text-xs font-bold cursor-pointer"
-              >
-                {t.btnCancel}
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={updating}
-                onClick={handleConfirmCloseTicket}
-                className="rounded-xl text-xs font-bold cursor-pointer"
-              >
-                {t.btnConfirmClose}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <TicketNotificationListener />
     </Layout>
   );
 }

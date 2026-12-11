@@ -36,7 +36,7 @@ import {
 import { useState, useEffect } from "react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
-
+import heloitLogo from "@/assets/heloit-logo.png";
 interface SidebarItem {
   title: string;
   url: string;
@@ -140,17 +140,25 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border/50 pb-2">
-        <div className="flex items-center gap-3 px-2 py-3 bg-gradient-to-r from-primary/10 to-transparent rounded-lg m-1 border border-primary/10">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center">
-            <img src="/pwa-192x192.png" alt="Logo" className="h-9 w-9 object-contain" />
-          </div>
-          <div className="flex flex-col gap-0.5 leading-none">
-            <span className="font-bold text-sm tracking-tight text-sidebar-foreground">IT Helpdesk</span>
-            <span className="text-[10px] font-medium text-primary">Administration</span>
-          </div>
-        </div>
-      </SidebarHeader>
+    <SidebarHeader className="border-b border-sidebar-border/50 pb-2">
+  <div className="flex items-center gap-3 px-2 py-3 bg-gradient-to-r from-primary/10 to-transparent rounded-lg m-1 border border-primary/10">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#141b66] shadow-sm ring-1 ring-primary/20">
+      <img
+        src={heloitLogo}
+        alt="HeloIT Logo"
+        className="h-full w-full object-cover scale-[1.62]"
+      />
+    </div>
+    <div className="flex flex-col gap-0.5 leading-none">
+      <span className="font-bold text-sm tracking-tight text-sidebar-foreground">
+        IT Helpdesk
+      </span>
+      <span className="text-[10px] font-medium text-primary">
+        Administration
+      </span>
+    </div>
+  </div>
+</SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>{t("sidebar.application")}</SidebarGroupLabel>

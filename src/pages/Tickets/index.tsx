@@ -175,8 +175,8 @@ export default function Tickets() {
   const { language } = useLanguage();
   const currentLang = (language || "id") as "id" | "en" | "ja";
   const tx = ticketsDict[currentLang] || ticketsDict.en;
-
   const authUser = useAppSelector((state: RootState) => state.authUser?.user);
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [filteredTickets, setFilteredTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -202,13 +202,23 @@ export default function Tickets() {
 
   useEffect(() => {
     fetchTickets();
-
     const handleSync = () => fetchTickets(true);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchTickets(true);
+      }
+    };
+
     window.addEventListener("tickets-updated", handleSync);
     window.addEventListener("storage", handleSync);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const interval = setInterval(() => fetchTickets(true), 4000);
+
     return () => {
       window.removeEventListener("tickets-updated", handleSync);
       window.removeEventListener("storage", handleSync);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      clearInterval(interval);
     };
   }, []);
 
@@ -259,6 +269,7 @@ export default function Tickets() {
       case "CLOSED":
         return tx.closed;
       case "CANCELLED":
+      case "CANCELED":
         return tx.cancelled;
       default:
         return status || "-";
@@ -281,15 +292,15 @@ export default function Tickets() {
       description: t.description || "-",
       category:
         typeof t.category === "object"
-          ? t.category?.name || ""
+          ? t.category?.name || "-"
           : t.categoryName || "-",
       subCategory:
         typeof t.subCategory === "object"
-          ? t.subCategory?.name || ""
+          ? t.subCategory?.name || "-"
           : t.subCategoryName || "-",
       department:
         typeof t.department === "object"
-          ? t.department?.name || ""
+          ? t.department?.name || "-"
           : t.requester?.department?.name || "-",
       requester: t.requester?.fullName || t.requester?.username || "-",
       requesterEmail: t.requester?.email || "-",
@@ -386,6 +397,7 @@ export default function Tickets() {
           </Badge>
         );
       case "CANCELLED":
+      case "CANCELED":
         return (
           <Badge className="bg-rose-500 hover:bg-rose-600 text-white border-none rounded-lg text-[10px] font-bold px-2 py-0.5">
             {tx.cancelled}

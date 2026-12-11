@@ -9,6 +9,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { getTickets, type Ticket } from "@/services/api/tickets";
 import * as toastModule from "@/lib/toast";
 import { format } from "date-fns";
+import heloitLogo from "@/assets/heloit-logo.png";
 import {
   Popover,
   PopoverContent,
@@ -132,95 +133,12 @@ const layoutNotificationTranslations = {
 
 function ITHelpdeskBrandLogo() {
   return (
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl !bg-white p-1 shadow-sm group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-0.5">
-      <svg
-        viewBox="0 0 100 100"
-        className="h-full w-full"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-label="IT Helpdesk Systems & Solutions"
-      >
-        <path
-          d="M21 43 V34 C21 20 32 11 46 11 C54 11 61 15 65 21"
-          fill="none"
-          stroke="#0284C7"
-          strokeWidth="4.2"
-          strokeLinecap="round"
-        />
-        <rect x="16" y="33" width="7" height="15" rx="3.5" fill="#0284C7" />
-        <path
-          d="M19 48 C19 55 26 58 35 58"
-          fill="none"
-          stroke="#0284C7"
-          strokeWidth="3.2"
-          strokeLinecap="round"
-        />
-        <rect
-          x="27"
-          y="23"
-          width="48"
-          height="33"
-          rx="4"
-          fill="#FFFFFF"
-          stroke="#1E40AF"
-          strokeWidth="4"
-        />
-        <path
-          d="M44 56 L41 64 H61 L58 56"
-          fill="none"
-          stroke="#1E40AF"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <line
-          x1="36"
-          y1="64"
-          x2="66"
-          y2="64"
-          stroke="#1E40AF"
-          strokeWidth="3.5"
-        />
-        <polyline
-          points="35,48 45,39 52,44 67,30"
-          fill="none"
-          stroke="#0284C7"
-          strokeWidth="3.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          points="60,30 67,30 67,37"
-          fill="none"
-          stroke="#0284C7"
-          strokeWidth="3.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <text
-          x="50"
-          y="79"
-          textAnchor="middle"
-          fill="#0F172A"
-          fontFamily="Arial, Helvetica, sans-serif"
-          fontWeight="900"
-          fontSize="11.2"
-          letterSpacing="0.2"
-        >
-          IT HELPDESK
-        </text>
-        <text
-          x="50"
-          y="89"
-          textAnchor="middle"
-          fill="#334155"
-          fontFamily="Arial, Helvetica, sans-serif"
-          fontWeight="700"
-          fontSize="5.4"
-          letterSpacing="0.4"
-        >
-          SYSTEMS &amp; SOLUTIONS
-        </text>
-      </svg>
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#141b66] shadow-md ring-1 ring-blue-400/30 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:rounded-lg">
+      <img
+        src={heloitLogo}
+        alt="HeloIT Logo"
+        className="h-full w-full object-cover scale-[1.62]"
+      />
     </div>
   );
 }
@@ -681,7 +599,7 @@ export default function Layout({
       </p>
       <p className="!bg-transparent">{t("layout.allRightsReserved")}</p>
       <p className="mt-1 text-[10px] text-slate-400/80 dark:text-slate-600 bg-transparent">
-        Project by Lukman Pirmansyah (IT)
+        Project by Lukman Pirmansah (IT)
       </p>
     </footer>
   );

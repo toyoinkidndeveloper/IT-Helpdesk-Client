@@ -46,11 +46,9 @@ export const MediaPreview: React.FC<MediaPreviewProps> = ({
   const lowerName = (fileName || "").toLowerCase();
   const lowerType = (fileType || "").toLowerCase();
 
-  // Memastikan URL gambar valid (Base64 data URL, blob, atau URL gambar standar)
   const isImage =
     !imgError &&
     (rawUrl.startsWith("data:image/") ||
-      rawUrl.startsWith("blob:") ||
       lowerType.startsWith("image/") ||
       /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(lowerName) ||
       /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(rawUrl));
@@ -60,16 +58,27 @@ export const MediaPreview: React.FC<MediaPreviewProps> = ({
     /\.(mp4|webm|ogg|mov)$/i.test(rawUrl) ||
     /\.(mp4|webm|ogg|mov)$/i.test(lowerName);
 
-  // Fungsi untuk trigger download langsung dari Base64 / URL
-  const handleDownload = (e: React.MouseEvent) => {
-    if (rawUrl.startsWith("data:")) {
-      e.preventDefault();
+  const isPdf =
+    lowerType === "application/pdf" ||
+    /\.pdf$/i.test(lowerName) ||
+    /\.pdf$/i.test(rawUrl);
+
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!rawUrl) return;
+    try {
+      const res = await fetch(rawUrl);
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = rawUrl;
-      a.download = fileName;
+      a.href = blobUrl;
+      a.download = fileName || "download";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(rawUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -86,8 +95,6 @@ export const MediaPreview: React.FC<MediaPreviewProps> = ({
               href={rawUrl}
               download={fileName}
               onClick={handleDownload}
-              target="_blank"
-              rel="noopener noreferrer"
               className="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-600 dark:text-slate-300 transition-colors"
               title={lang.download}
             >
@@ -95,7 +102,7 @@ export const MediaPreview: React.FC<MediaPreviewProps> = ({
             </a>
             <button
               onClick={onClose}
-              className="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-600 dark:text-slate-300 transition-colors"
+              className="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
               title={lang.close}
             >
               <X className="w-5 h-5" />
@@ -103,30 +110,36 @@ export const MediaPreview: React.FC<MediaPreviewProps> = ({
           </div>
         </div>
 
-        {/* AREA PREVIEW GAMBAR */}
-        <div className="p-4 flex-1 flex items-center justify-center overflow-auto bg-slate-100 dark:bg-slate-950 min-h-[300px]">
+        {/* AREA PREVIEW MEDIA / PDF */}
+        <div className="p-4 flex-1 flex items-center justify-center overflow-auto bg-slate-100 dark:bg-slate-950 min-h-[320px]">
           {isImage ? (
             <img
               src={rawUrl}
               alt={fileName}
-              className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-md"
+              className="max-w-full max-h-[72vh] object-contain rounded-lg shadow-md"
               onError={() => setImgError(true)}
             />
           ) : isVideo ? (
-            <video controls className="max-w-full max-h-[70vh] rounded-lg">
+            <video controls className="max-w-full max-h-[72vh] rounded-lg">
               <source src={rawUrl} type={fileType || "video/mp4"} />
               {lang.unavailable}
             </video>
+          ) : isPdf ? (
+            <iframe
+              src={rawUrl}
+              title={fileName}
+              className="w-full h-[72vh] rounded-lg border border-slate-200 dark:border-slate-800 bg-white"
+            />
           ) : (
             <div className="text-center py-10">
               <FileText className="w-16 h-16 text-slate-400 mx-auto mb-3" />
-              <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">{lang.unavailable}</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                {lang.unavailable}
+              </p>
               <a
                 href={rawUrl}
                 download={fileName}
                 onClick={handleDownload}
-                target="_blank"
-                rel="noopener noreferrer"
                 className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition-colors inline-block"
               >
                 {lang.openDownload}

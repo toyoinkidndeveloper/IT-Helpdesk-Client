@@ -10,6 +10,7 @@ import { useTheme } from "@/context/ThemeContext";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher";
 import PopoverProfile from "./profile";
 import NotificationDropdown from "@/components/common/NotificationDropdown";
+import heloitLogo from "@/assets/heloit-logo.png";
 
 interface UserPortalLayoutProps {
   children: React.ReactNode;
@@ -60,20 +61,22 @@ export default function UserPortalLayout({ children }: UserPortalLayoutProps) {
       <header className="sticky top-0 z-40 w-full border-b bg-white dark:bg-slate-900 shadow-[0px_1px_3px_rgba(0,0,0,0.02)] border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
           {/* SISI KIRI: LOGO & MENU UTAMA */}
-          <div className="flex items-center gap-1.5 sm:gap-6 min-w-0">
-            <Link
-              to={homePath}
-              className="flex items-center gap-1.5 font-bold text-sm sm:text-base text-slate-800 dark:text-white shrink-0"
-            >
-              <img
-                src="/pwa-192x192.png"
-                alt="IT Helpdesk"
-                className="h-6 w-6 object-contain sm:h-7 sm:w-7 shrink-0"
-              />
-              <span className="hidden xs:inline sm:inline truncate">
-                IT Portal
-              </span>
-            </Link>
+          <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+        <Link
+  to={homePath}
+  className="flex items-center gap-2.5 font-bold text-sm sm:text-base text-slate-800 dark:text-white shrink-0 group"
+>
+  <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl overflow-hidden shrink-0 shadow-sm ring-1 ring-slate-200/80 dark:ring-slate-700/80 flex items-center justify-center bg-[#141b66]">
+    <img
+      src={heloitLogo}
+      alt="HeloIT Logo"
+      className="h-full w-full object-cover scale-[1.62] transition-transform duration-200 group-hover:scale-[1.68]"
+    />
+  </div>
+  <span className="hidden xs:inline sm:inline truncate tracking-tight font-extrabold">
+    IT Portal
+  </span>
+</Link>
 
             <nav className="flex items-center gap-0.5 sm:gap-2 sm:ml-2 font-medium shrink-0">
               <Link to={homePath}>

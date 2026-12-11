@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   Select,
   SelectContent,
@@ -33,7 +33,6 @@ interface DashboardData {
 const DashboardLayout: React.FC = () => {
   const { language, t } = useLanguage();
   const authUser = useSelector((state: RootState) => state.authUser?.user);
-
   const roleName =
     typeof authUser?.role === "object"
       ? (authUser.role as any)?.name
@@ -49,7 +48,6 @@ const DashboardLayout: React.FC = () => {
     "superadmin",
   ].includes(currentRole);
 
-  // Kamus bahasa khusus Dashboard dengan fallback aman agar tidak pernah muncul raw key
   const dashText = {
     id: {
       title: "Dasbor",
@@ -80,7 +78,6 @@ const DashboardLayout: React.FC = () => {
     allDepartments: "Semua Departemen",
   };
 
-  // Helper penerjemah: jika key belum ada di @/translations, otomatis pakai dashText
   const tr = (key: string, fallback: string) => {
     const translated = t(key);
     return !translated || translated === key ? fallback : translated;
@@ -93,33 +90,50 @@ const DashboardLayout: React.FC = () => {
   const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = useCallback(async () => {
     try {
       const res = await getDepartments(1, 100);
-      setDepartments(Array.isArray(res?.departments) ? res.departments : []);
+      setDepartments(
+        Array.isArray(res?.departments) ? res.departments : []
+      );
     } catch (error) {
       console.error("Failed to fetch departments:", error);
     }
-  };
+  }, []);
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      const result = await getDashboardData(selectedDepartment);
-      setData(result?.data || result);
-      if (departments.length === 0) {
-        await fetchDepartments();
+  const fetchDashboardData = useCallback(
+    async (silent = false) => {
+      try {
+        if (!silent) setLoading(true);
+        const result = await getDashboardData(selectedDepartment);
+        setData(result?.data || result);
+      } catch (error) {
+        console.error("Failed to fetch dashboard data:", error);
+      } finally {
+        if (!silent) setLoading(false);
       }
-    } catch (error) {
-      console.error("Failed to fetch dashboard data:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [selectedDepartment]
+  );
 
   useEffect(() => {
-    fetchDashboardData();
-  }, [selectedDepartment]);
+    fetchDepartments();
+  }, [fetchDepartments]);
+
+  useEffect(() => {
+    fetchDashboardData(false);
+
+    const handleSync = () => fetchDashboardData(true);
+    window.addEventListener("tickets-updated", handleSync);
+    window.addEventListener("storage", handleSync);
+    const interval = setInterval(() => fetchDashboardData(true), 5000);
+
+    return () => {
+      window.removeEventListener("tickets-updated", handleSync);
+      window.removeEventListener("storage", handleSync);
+      clearInterval(interval);
+    };
+  }, [fetchDashboardData]);
 
   const handleFilterChange = (value: string) => {
     setSelectedDepartment(value);
@@ -162,7 +176,7 @@ const DashboardLayout: React.FC = () => {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8"
         >
-          {/* Dashboard Header (Sesuai Referensi Gambar 2) */}
+          {/* Dashboard Header */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
             <div className="flex items-center gap-4">
               <div className="p-3.5 bg-blue-50 dark:bg-blue-950/60 border border-blue-100/80 dark:border-blue-900/50 rounded-2xl shadow-2xs">
@@ -240,12 +254,12 @@ const DashboardLayout: React.FC = () => {
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.5, delay: 0.2 }}
                   >
-                   <PieChartCard
-                   title="Tickets by Category"
-                   description="Distribution of ticket categories"
-                  data={data.pieChart}
-                  selectedDepartment={selectedDepartment}
-/>
+                    <PieChartCard
+                      title="Tickets by Category"
+                      description="Distribution of ticket categories"
+                      data={data.pieChart}
+                      selectedDepartment={selectedDepartment}
+                    />
                   </motion.div>
                   <motion.div
                     initial={{ opacity: 0, x: 20 }}
@@ -253,11 +267,11 @@ const DashboardLayout: React.FC = () => {
                     transition={{ duration: 0.5, delay: 0.3 }}
                   >
                     <BarChartCard
-                    title="Tickets Volume (Weekly)"
-                    description="Tickets opened over the week"
-                    data={data.barChart}
-                    selectedDepartment={selectedDepartment}
-                  />
+                      title="Tickets Volume (Weekly)"
+                      description="Tickets opened over the week"
+                      data={data.barChart}
+                      selectedDepartment={selectedDepartment}
+                    />
                   </motion.div>
                 </div>
               </motion.div>

@@ -8,6 +8,7 @@ import {
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store";
 import LoadingOverlay from "@/components/common/LoadingOverlay";
+import { TicketNotificationListener } from "@/components/TicketNotificationListener";
 
 // 1. LAZY LOADING COMPONENT IMPORTS
 const Login = lazy(() =>
@@ -35,9 +36,15 @@ const DetailRole = lazy(() => import("@/pages/Roles/pages/detail"));
 
 // Departments
 const Departments = lazy(() => import("@/pages/Departments"));
-const CreateDepartment = lazy(() => import("@/pages/Departments/pages/create"));
-const UpdateDepartment = lazy(() => import("@/pages/Departments/pages/update"));
-const DetailDepartment = lazy(() => import("@/pages/Departments/pages/detail"));
+const CreateDepartment = lazy(() =>
+  import("@/pages/Departments/pages/create")
+);
+const UpdateDepartment = lazy(() =>
+  import("@/pages/Departments/pages/update")
+);
+const DetailDepartment = lazy(() =>
+  import("@/pages/Departments/pages/detail")
+);
 
 // Ticket Categories & Tickets
 const TicketCategories = lazy(() => import("@/pages/TicketCategories"));
@@ -87,7 +94,6 @@ const getNormalizedRole = (user: any): string => {
         ? firstRole
         : firstRole?.name || firstRole?.role?.name || "";
   }
-
   const normalized = rawRole.toLowerCase().replace(/[\s_-]/g, "");
   if (["superadmin", "superadministrator"].includes(normalized)) {
     return "superadmin";
@@ -202,6 +208,7 @@ export default function App() {
   return (
     <Router>
       <LoadingOverlay />
+      <TicketNotificationListener />
       <Suspense fallback={<FallbackLoader />}>
         <Routes>
           {/* Public / Auth */}

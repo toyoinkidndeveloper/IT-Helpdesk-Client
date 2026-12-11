@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -7,47 +7,58 @@ import {
   Lock,
   RefreshCw,
   X,
+  XCircle,
+  MessageSquare,
+  PlusCircle,
 } from "lucide-react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  getNotificationsForUser,
+  syncNotificationsFromServer,
   getUserNotifKey,
   isStaffRole,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   translateTicketSystemText,
+  translateActorRole,
   type TicketActivityNotification,
 } from "@/utils/ticketActivityNotifications";
 import { notify } from "@/lib/toast";
 import { format } from "date-fns";
-import { id as localeID, ja as localeJA, enUS as localeEN } from "date-fns/locale";
+import {
+  id as localeID,
+  ja as localeJA,
+  enUS as localeEN,
+} from "date-fns/locale";
 
 const listenerTranslations = {
   en: {
-    panelTitle: "Ticket Confirmation Notifications",
-    panelSubtitle: "Synced across User, Admin & Superadmin",
+    panelTitle: "Ticket Activity Notifications",
+    panelSubtitle: "Synced across Admin & Superadmin",
     markAllRead: "Mark as read",
-    emptyState: "No ticket confirmation history yet.",
+    emptyState: "No ticket activity history yet.",
     confirmedBy: "Confirmed by:",
+    actionBy: "By:",
     logButton: "Confirmation Log",
     toastConfirmedBy: "confirmed by",
   },
   id: {
     panelTitle: "Notifikasi Konfirmasi Tiket",
-    panelSubtitle: "Sinkron User, Admin & Superadmin",
+    panelSubtitle: "Sinkron Admin & Superadmin",
     markAllRead: "Tandai dibaca",
     emptyState: "Belum ada riwayat konfirmasi tiket.",
     confirmedBy: "Dikonfirmasi oleh:",
+    actionBy: "Oleh:",
     logButton: "Log Konfirmasi",
     toastConfirmedBy: "dikonfirmasi oleh",
   },
   ja: {
     panelTitle: "チケット確認通知",
-    panelSubtitle: "ユーザー・管理者・スーパー管理者で同期",
+    panelSubtitle: "管理者・スーパー管理者で同期",
     markAllRead: "既読にする",
     emptyState: "チケット確認の履歴はまだありません。",
     confirmedBy: "確認者:",
+    actionBy: "実行者:",
     logButton: "確認ログ",
     toastConfirmedBy: "確認者:",
   },
@@ -58,13 +69,14 @@ export function TicketNotificationListener() {
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
+  const canViewConfirmationLog = Boolean(authUser && isStaffRole(authUser));
 
   const { language } = useLanguage();
   const savedLang =
     typeof window !== "undefined"
       ? localStorage.getItem("dms-qa-language")
       : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || savedLang || "id") as "en" | "id" | "ja";
   const t = listenerTranslations[activeLang] || listenerTranslations.en;
 
   const [items, setItems] = useState<TicketActivityNotification[]>([]);
@@ -74,88 +86,108 @@ export function TicketNotificationListener() {
 
   const userKey = getUserNotifKey(authUser);
 
-  const syncNotifications = (showToastForNew = false) => {
-    if (!authUser) return;
-    const list = getNotificationsForUser(authUser);
-    setItems(list);
+  const syncNotifications = useCallback(
+    async (showToastForNew = false) => {
+      if (!canViewConfirmationLog) return;
+      const list = await syncNotificationsFromServer(authUser);
+      setItems(list);
 
-    if (!initializedRef.current) {
-      list.forEach((n) => seenIdsRef.current.add(n.id));
-      initializedRef.current = true;
-      return;
-    }
+      if (!initializedRef.current) {
+        list.forEach((n) => seenIdsRef.current.add(n.id));
+        initializedRef.current = true;
+        return;
+      }
 
-    if (showToastForNew) {
-      for (const n of list) {
-        if (!seenIdsRef.current.has(n.id)) {
-          seenIdsRef.current.add(n.id);
-          const isSelf =
-            n.actorId !== undefined &&
-            authUser?.id !== undefined &&
-            String(n.actorId) === String(authUser.id);
-          if (!isSelf) {
-            const localizedDetail = translateTicketSystemText(
-              n.detailText,
-              activeLang,
-              n.actionType
-            );
-            notify.info(
-              activeLang === "ja"
-                ? `[${n.ticketNumber}] ${localizedDetail}（${t.toastConfirmedBy} ${n.actorName} / ${n.actorRole}）`
-                : `[${n.ticketNumber}] ${localizedDetail} ${t.toastConfirmedBy} ${n.actorName} (${n.actorRole})`
-            );
+      if (showToastForNew) {
+        for (const n of list) {
+          if (!seenIdsRef.current.has(n.id)) {
+            seenIdsRef.current.add(n.id);
+            const isSelf =
+              n.actorId !== undefined &&
+              authUser?.id !== undefined &&
+              String(n.actorId) === String(authUser.id);
+            if (!isSelf && !(n.readBy || []).includes(userKey)) {
+              const localizedDetail = translateTicketSystemText(
+                n.detailText,
+                activeLang,
+                n.actionType
+              );
+              const localizedRole = translateActorRole(
+                n.actorRole,
+                activeLang
+              );
+              notify.info(
+                activeLang === "ja"
+                  ? `[${n.ticketNumber}] ${localizedDetail} (${t.toastConfirmedBy} ${n.actorName} / ${localizedRole})`
+                  : `[${n.ticketNumber}] ${localizedDetail} (${n.actorName} - ${localizedRole})`
+              );
+            }
           }
         }
       }
-    }
-  };
+    },
+    [authUser, canViewConfirmationLog, activeLang, t.toastConfirmedBy, userKey]
+  );
 
   useEffect(() => {
+    if (!canViewConfirmationLog) {
+      setItems([]);
+      setOpenPanel(false);
+      return;
+    }
+
     initializedRef.current = false;
     seenIdsRef.current.clear();
     syncNotifications(false);
 
     const onLocalEvent = () => syncNotifications(true);
-    const onStorageEvent = (e: StorageEvent) => {
-      if (!e.key || e.key === "ticket_activity_notifications_v1") {
-        syncNotifications(true);
-      }
-    };
-    const interval = setInterval(() => syncNotifications(true), 3000);
+    const interval = setInterval(() => syncNotifications(true), 3500);
 
     window.addEventListener("ticket-activity-notified", onLocalEvent);
-    window.addEventListener("storage", onStorageEvent);
-
     return () => {
       window.removeEventListener("ticket-activity-notified", onLocalEvent);
-      window.removeEventListener("storage", onStorageEvent);
       clearInterval(interval);
     };
-  }, [authUser?.id, authUser?.username, activeLang]);
+  }, [
+    canViewConfirmationLog,
+    authUser?.id,
+    authUser?.username,
+    activeLang,
+    syncNotifications,
+  ]);
 
-  if (!authUser) return null;
+  if (!canViewConfirmationLog) return null;
 
   const unreadCount = items.filter(
     (n) => !(n.readBy || []).includes(userKey)
   ).length;
 
-  const handleOpenItem = (item: TicketActivityNotification) => {
-    markNotificationAsRead(item.id, authUser);
-    syncNotifications(false);
+  const handleOpenItem = async (item: TicketActivityNotification) => {
+    await markNotificationAsRead(item.id, authUser);
+    await syncNotifications(false);
     setOpenPanel(false);
-    if (isStaffRole(authUser)) {
-      navigate(`/tickets/detail/${item.ticketId}`);
-    } else {
-      navigate(`/portal/tickets/${item.ticketId}`);
-    }
+    navigate(`/tickets/detail/${item.ticketId}`);
   };
 
   const getIcon = (type: TicketActivityNotification["actionType"]) => {
-    if (type === "TAKE")
+    if (type === "TAKE") {
       return <UserCheck className="h-4 w-4 text-blue-600" />;
-    if (type === "DONE")
+    }
+    if (type === "DONE") {
       return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
-    if (type === "CLOSE") return <Lock className="h-4 w-4 text-rose-600" />;
+    }
+    if (type === "CLOSE") {
+      return <Lock className="h-4 w-4 text-slate-600 dark:text-slate-300" />;
+    }
+    if (type === "CANCEL") {
+      return <XCircle className="h-4 w-4 text-rose-600" />;
+    }
+    if (type === "COMMENT") {
+      return <MessageSquare className="h-4 w-4 text-indigo-600" />;
+    }
+    if (type === "CREATED") {
+      return <PlusCircle className="h-4 w-4 text-sky-600" />;
+    }
     return <RefreshCw className="h-4 w-4 text-amber-600" />;
   };
 
@@ -171,7 +203,7 @@ export function TicketNotificationListener() {
   };
 
   return (
-    <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-[60] flex flex-col items-end">
       {openPanel && (
         <div className="mb-2.5 w-[calc(100vw-1.5rem)] max-w-sm sm:w-96 max-h-[65vh] sm:max-h-[420px] overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl flex flex-col">
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
@@ -187,9 +219,9 @@ export function TicketNotificationListener() {
               {unreadCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    markAllNotificationsAsRead(authUser);
-                    syncNotifications(false);
+                  onClick={async () => {
+                    await markAllNotificationsAsRead(authUser);
+                    await syncNotifications(false);
                   }}
                   className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                 >
@@ -219,6 +251,14 @@ export function TicketNotificationListener() {
                   activeLang,
                   item.actionType
                 );
+                const localizedRole = translateActorRole(
+                  item.actorRole,
+                  activeLang
+                );
+                const actorLabel =
+                  item.actionType === "COMMENT" || item.actionType === "CREATED"
+                    ? t.actionBy
+                    : t.confirmedBy;
 
                 return (
                   <button
@@ -245,9 +285,9 @@ export function TicketNotificationListener() {
                         {localizedDetail}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {t.confirmedBy}{" "}
+                        {actorLabel}{" "}
                         <span className="font-bold text-slate-700 dark:text-slate-200">
-                          {item.actorName} ({item.actorRole})
+                          {item.actorName} ({localizedRole})
                         </span>
                       </p>
                     </div>

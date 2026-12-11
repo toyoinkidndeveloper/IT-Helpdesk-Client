@@ -3,11 +3,34 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getTicketByID, updateTicket, Ticket } from "@/services/api/tickets";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  getTicketByID,
+  updateTicket,
+  takeTicket,
+  addTicketComment,
+  Ticket,
+} from "@/services/api/tickets";
 import { notify } from "@/lib/toast";
 import { format } from "date-fns";
-import { id as localeID, ja as localeJA, enUS as localeEN } from "date-fns/locale";
-import { ArrowLeft, XCircle, ShieldCheck, UserCheck, Lock } from "lucide-react";
+import {
+  id as localeID,
+  ja as localeJA,
+  enUS as localeEN,
+} from "date-fns/locale";
+import {
+  ArrowLeft,
+  XCircle,
+  ShieldCheck,
+  ShieldAlert,
+  UserCheck,
+  Lock,
+} from "lucide-react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
 import { ChatSection } from "./components/chat/ChatSection";
@@ -27,9 +50,15 @@ const portalDetailTranslations = {
     loading: "Loading ticket details...",
     notFound: "Ticket data not found",
     btnCancelTicket: "Cancel Ticket",
-    cancelConfirm: "Are you sure you want to cancel this ticket request?",
+    cancelModalTitle: "Confirm Ticket Cancellation",
+    cancelConfirm:
+      "Are you sure you want to cancel this ticket request? Once cancelled, this ticket will be closed permanently and can no longer be processed.",
+    cancelYesBtn: "Yes, Cancel Ticket",
+    cancellingBtn: "Cancelling...",
+    cancelNoBtn: "Cancel",
     cancelSuccess: "Ticket request has been cancelled",
     cancelFailed: "Failed to cancel ticket",
+    cancelLogMsg: "[User Confirmation] Ticket request was cancelled by",
     adminControls: "Admin / Superadmin Controls",
     adminDesc: "Take or update report status to sync user queue:",
     finalizedNotice:
@@ -65,9 +94,15 @@ const portalDetailTranslations = {
     loading: "Memuat detail tiket...",
     notFound: "Data tiket tidak ditemukan",
     btnCancelTicket: "Batalkan Tiket",
-    cancelConfirm: "Apakah Anda yakin ingin membatalkan ajuan tiket ini?",
+    cancelModalTitle: "Konfirmasi Pembatalan Tiket",
+    cancelConfirm:
+      "Apakah Anda yakin ingin membatalkan ajuan tiket ini? Tiket yang telah dibatalkan akan ditutup secara permanen dan tidak dapat diproses kembali.",
+    cancelYesBtn: "Ya, Batalkan Tiket",
+    cancellingBtn: "Membatalkan...",
+    cancelNoBtn: "Batal",
     cancelSuccess: "Ajuan tiket berhasil dibatalkan",
     cancelFailed: "Gagal membatalkan tiket",
+    cancelLogMsg: "[Konfirmasi User] Ajuan tiket dibatalkan oleh",
     adminControls: "Kontrol Admin / Superadmin",
     adminDesc: "Ambil (Take) atau ubah status laporan untuk sinkronisasi antrian:",
     finalizedNotice:
@@ -103,9 +138,15 @@ const portalDetailTranslations = {
     loading: "チケットの詳細を読み込み中...",
     notFound: "チケットデータが見つかりません",
     btnCancelTicket: "チケットをキャンセル",
-    cancelConfirm: "このチケット申請をキャンセルしてもよろしいですか？",
+    cancelModalTitle: "チケットキャンセルの確認",
+    cancelConfirm:
+      "このチケット申請をキャンセルしてもよろしいですか？キャンセルされたチケットは完全に終了し、元に戻すことはできません。",
+    cancelYesBtn: "はい、チケットをキャンセル",
+    cancellingBtn: "キャンセル中...",
+    cancelNoBtn: "キャンセル",
     cancelSuccess: "チケット申請がキャンセルされました",
     cancelFailed: "チケットのキャンセルに失敗しました",
+    cancelLogMsg: "[ユーザー確認] チケット申請がキャンセルされました。実行者:",
     adminControls: "管理者コントロール",
     adminDesc: "チケットを担当 (Take) またはステータスを変更して同期:",
     finalizedNotice:
@@ -132,6 +173,7 @@ const portalDetailTranslations = {
 export default function PortalTicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
@@ -140,7 +182,6 @@ export default function PortalTicketDetail() {
     typeof authUser?.role === "object"
       ? (authUser.role as any)?.name
       : authUser?.role;
-
   const normalizedRole = String(rawRole || "user")
     .toLowerCase()
     .replace(/[\s_-]/g, "");
@@ -155,17 +196,14 @@ export default function PortalTicketDetail() {
   ].includes(normalizedRole);
 
   const { language } = useLanguage();
-  const savedLang =
-    typeof window !== "undefined"
-      ? localStorage.getItem("dms-qa-language")
-      : null;
-  const activeLang = (language || savedLang || "en") as "en" | "id" | "ja";
+  const activeLang = (language || "en") as "en" | "id" | "ja";
   const lang =
     portalDetailTranslations[activeLang] || portalDetailTranslations.en;
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
 
   const fetchTicket = async () => {
     setLoading(true);
@@ -188,12 +226,13 @@ export default function PortalTicketDetail() {
     if (id) fetchTicket();
   }, [id]);
 
-  // Sinkronisasi otomatis saat tiket di-Take atau diperbarui dari sisi Admin/Superadmin
+  // Sinkronisasi otomatis lintas akun & perangkat setiap 3.5 detik
   useEffect(() => {
     if (!id) return;
     const syncTicket = async () => {
       try {
-        const latest = await getTicketByID(id);
+        const targetId = ticket?.id ?? id;
+        const latest = await getTicketByID(targetId);
         if (latest) setTicket(latest);
       } catch {
         // Abaikan error polling latar belakang
@@ -201,15 +240,12 @@ export default function PortalTicketDetail() {
     };
 
     window.addEventListener("tickets-updated", syncTicket);
-    window.addEventListener("storage", syncTicket);
-    const interval = setInterval(syncTicket, 5000);
-
+    const interval = setInterval(syncTicket, 3500);
     return () => {
       window.removeEventListener("tickets-updated", syncTicket);
-      window.removeEventListener("storage", syncTicket);
       clearInterval(interval);
     };
-  }, [id]);
+  }, [id, ticket?.id]);
 
   const getStatusText = (status: string) => {
     const clean = String(status || "").toUpperCase();
@@ -221,6 +257,7 @@ export default function PortalTicketDetail() {
       case "IN PROGRESS":
         return lang.statusPending;
       case "CANCELLED":
+      case "CANCELED":
         return lang.statusCancelled;
       case "OPEN":
       default:
@@ -243,16 +280,25 @@ export default function PortalTicketDetail() {
     }
   };
 
-  const handleCancelTicket = async () => {
-    if (!id || updating) return;
-    if (!window.confirm(lang.cancelConfirm)) return;
-
+  const handleConfirmCancelTicket = async () => {
+    const targetTicketId = ticket?.id ?? id;
+    if (!targetTicketId || updating) return;
     setUpdating(true);
     try {
-      await updateTicket(id, { status: "CANCELLED" });
+      await updateTicket(targetTicketId, { status: "CANCELLED" });
       setTicket((prev) => (prev ? { ...prev, status: "CANCELLED" } : prev));
+      const actorName = authUser?.fullName || authUser?.username || "User";
+      try {
+        await addTicketComment(
+          targetTicketId,
+          `${lang.cancelLogMsg} ${actorName}`
+        );
+      } catch {
+        // Abaikan jika log komentar gagal tertulis
+      }
       window.dispatchEvent(new Event("tickets-updated"));
       notify.success(lang.cancelSuccess);
+      setCancelModalOpen(false);
     } catch (err: any) {
       notify.error(err?.message || lang.cancelFailed);
     } finally {
@@ -261,39 +307,26 @@ export default function PortalTicketDetail() {
   };
 
   const handleTakeTicket = async () => {
-    if (!id || !authUser || updating) return;
-
+    const targetTicketId = ticket?.id ?? id;
+    if (!targetTicketId || !authUser || updating) return;
     setUpdating(true);
     try {
-      const assigneeObj = {
-        id: authUser.id,
-        fullName: authUser.fullName || authUser.username,
-        username: authUser.username,
-      };
-
-      const currentStatus = String(ticket?.status || "OPEN").toUpperCase();
-      const nextStatus =
-        currentStatus === "OPEN" ? "IN PROGRESS" : ticket?.status || "IN PROGRESS";
-
-      await updateTicket(id, {
-        assigneeId: authUser.id,
-        assignee: assigneeObj,
-        status: nextStatus,
-      });
-
+      const updated = await takeTicket(targetTicketId);
       setTicket((prev) =>
         prev
           ? {
               ...prev,
-              assigneeId: authUser.id,
-              assignee: assigneeObj,
-              status: nextStatus,
+              ...updated,
+              assigneeId: updated.assigneeId ?? authUser.id,
+              takenAt: updated.takenAt ?? new Date().toISOString(),
             }
-          : prev
+          : updated
       );
       window.dispatchEvent(new Event("tickets-updated"));
       notify.success(
-        `${lang.statusChangedSuccess} ${getStatusText(nextStatus)}`
+        `${lang.statusChangedSuccess} ${getStatusText(
+          updated.status || "IN PROGRESS"
+        )}`
       );
     } catch (err: any) {
       notify.error(err?.message || lang.takeFailed);
@@ -303,12 +336,13 @@ export default function PortalTicketDetail() {
   };
 
   const handleAdminStatusChange = async (newStatus: string) => {
-    if (!id || updating) return;
-
+    const targetTicketId = ticket?.id ?? id;
+    if (!targetTicketId || updating) return;
     setUpdating(true);
     try {
-      await updateTicket(id, { status: newStatus });
-      setTicket((prev) => (prev ? { ...prev, status: newStatus } : prev));
+      await updateTicket(targetTicketId, { status: newStatus });
+      const latest = await getTicketByID(targetTicketId);
+      setTicket(latest);
       window.dispatchEvent(new Event("tickets-updated"));
       notify.success(
         `${lang.statusChangedSuccess} ${getStatusText(newStatus)}`
@@ -342,6 +376,7 @@ export default function PortalTicketDetail() {
       case "IN PROGRESS":
         return "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/40";
       case "CANCELLED":
+      case "CANCELED":
         return "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200/40";
       case "OPEN":
       default:
@@ -379,21 +414,21 @@ export default function PortalTicketDetail() {
     upperStatus === "OPEN" ||
     upperStatus === "PENDING" ||
     upperStatus === "IN PROGRESS";
-
   const isTicketFinalized =
     upperStatus === "RESOLVED" ||
     upperStatus === "CLOSED" ||
-    upperStatus === "CANCELLED";
+    upperStatus === "CANCELLED" ||
+    upperStatus === "CANCELED";
 
-  const isTicketTaken = Boolean(
-    ticket.assigneeId ||
-      (ticket.assignee &&
+  const isTicketTaken =
+    Boolean(ticket.assigneeId || ticket.takenAt) ||
+    Boolean(
+      ticket.assignee &&
         (ticket.assignee.id ||
           (ticket.assignee.fullName &&
-            ticket.assignee.fullName !== "Unassigned")))
-  );
+            ticket.assignee.fullName !== "Unassigned"))
+    );
 
-  // Jika superadmin masuk lewat User Portal untuk melihat tiket sendiri, ikuti aturan user kecuali dalam mode staff
   const isOwner =
     String(ticket.requesterId ?? ticket.requester?.id ?? "") ===
     String(authUser?.id ?? "");
@@ -441,7 +476,7 @@ export default function PortalTicketDetail() {
           <Button
             variant="destructive"
             disabled={updating}
-            onClick={handleCancelTicket}
+            onClick={() => setCancelModalOpen(true)}
             className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-2 cursor-pointer shadow-sm transition-all"
           >
             <XCircle className="h-4 w-4" />
@@ -467,7 +502,7 @@ export default function PortalTicketDetail() {
 
           <div className="relative h-[560px] w-full flex flex-col overflow-hidden">
             <ChatSection
-              ticketId={id as string}
+              ticketId={String(ticket.id ?? id)}
               ticketStatus={ticket.status}
               currentUserId={authUser?.id}
               isTicketTaken={isTicketTaken}
@@ -553,7 +588,6 @@ export default function PortalTicketDetail() {
                 <ShieldCheck className="h-4 w-4" />
                 {lang.adminControls}
               </div>
-
               {isTicketFinalized ? (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
                   <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
@@ -562,7 +596,6 @@ export default function PortalTicketDetail() {
               ) : (
                 <>
                   <p className="text-xs text-slate-500">{lang.adminDesc}</p>
-
                   {!isTicketTaken && (
                     <Button
                       size="sm"
@@ -574,7 +607,6 @@ export default function PortalTicketDetail() {
                       {lang.btnTakeTicket}
                     </Button>
                   )}
-
                   <div className="grid grid-cols-2 gap-2">
                     <Button
                       size="sm"
@@ -601,6 +633,78 @@ export default function PortalTicketDetail() {
           )}
         </div>
       </div>
+
+      {/* POP-UP KONFIRMASI PEMBATALAN TIKET */}
+      <Dialog
+        open={cancelModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !updating) setCancelModalOpen(false);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="w-[calc(100vw-2rem)] sm:max-w-[440px] p-0 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)]"
+        >
+          <div className="flex items-center justify-between bg-gradient-to-r from-blue-700 via-blue-600 to-blue-700 px-4 py-3 select-none">
+            <div className="flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                <ShieldAlert
+                  className="w-3.5 h-3.5"
+                  style={{ color: "#ffffff" }}
+                />
+              </span>
+              <DialogTitle
+                style={{ color: "#ffffff" }}
+                className="text-xs sm:text-sm font-semibold tracking-wide"
+              >
+                {lang.cancelModalTitle}
+              </DialogTitle>
+            </div>
+            <button
+              type="button"
+              disabled={updating}
+              onClick={() => setCancelModalOpen(false)}
+              aria-label="Close"
+              style={{ color: "#ffffff" }}
+              className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center text-sm font-medium transition-colors cursor-pointer"
+            >
+              X
+            </button>
+          </div>
+          <div className="p-4 sm:p-6 bg-white dark:bg-slate-950">
+            <div className="flex items-start gap-3 sm:gap-4 mb-5 sm:mb-6">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shadow-xs">
+                <XCircle className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400" />
+              </div>
+              <DialogDescription className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed text-left pt-0.5">
+                {lang.cancelConfirm}
+              </DialogDescription>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={updating}
+                onClick={handleConfirmCancelTicket}
+                style={{ color: "#ffffff" }}
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 font-semibold text-xs sm:text-[13px] shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+              >
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {updating ? lang.cancellingBtn : lang.cancelYesBtn}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={updating}
+                onClick={() => setCancelModalOpen(false)}
+                className="w-full py-2 px-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-medium text-xs sm:text-[13px] border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {lang.cancelNoBtn}
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

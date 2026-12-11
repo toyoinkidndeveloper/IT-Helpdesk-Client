@@ -5,17 +5,17 @@ const footerTranslations = {
   en: {
     company: "Copyright © 2026 PT. Toyo Ink Indonesia.",
     rights: "All rights reserved.",
-    credit: "Project by Lukman Pirmansyah (IT)",
+    credit: "Project by Lukman Pirmansah (IT)",
   },
   id: {
     company: "Hak Cipta © 2026 PT. Toyo Ink Indonesia.",
     rights: "Hak cipta dilindungi undang-undang.",
-    credit: "Project by Lukman Pirmansyah (IT)",
+    credit: "Project by Lukman Pirmansah (IT)",
   },
   ja: {
     company: "著作権 © 2026 PT. Toyo Ink Indonesia.",
     rights: "無断転載を禁じます。",
-    credit: "Project by Lukman Pirmansyah (IT)",
+    credit: "Project by Lukman Pirmansah (IT)",
   },
 };
 

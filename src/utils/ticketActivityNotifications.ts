@@ -30,7 +30,10 @@ export type SupportedNotifLang = "en" | "id" | "ja";
 
 let serverNotificationsCache: TicketActivityNotification[] = [];
 
-function translateStatusWord(rawStatus: string, lang: SupportedNotifLang): string {
+function translateStatusWord(
+  rawStatus: string,
+  lang: SupportedNotifLang
+): string {
   const clean = String(rawStatus || "")
     .trim()
     .replace(/\.$/, "")
@@ -61,7 +64,7 @@ function translateStatusWord(rawStatus: string, lang: SupportedNotifLang): strin
     if (lang === "en") return "CANCELLED";
     return "DIBATALKAN (CANCELLED)";
   }
-  return rawStatus.trim();
+  return String(rawStatus || "").trim();
 }
 
 export function translateActorRole(
@@ -76,7 +79,9 @@ export function translateActorRole(
     if (lang === "ja") return "スーパー管理者";
     return "Superadmin";
   }
-  if (["admin", "systemadmin", "administrator", "itadmin"].includes(clean)) {
+  if (
+    ["admin", "systemadmin", "administrator", "itadmin"].includes(clean)
+  ) {
     if (lang === "ja") return "管理者";
     return "Admin";
   }
@@ -90,7 +95,7 @@ function translateCoreDetail(
   lang: SupportedNotifLang,
   actionType?: TicketActionType
 ): string {
-  const trimmed = rawDetail.trim();
+  const trimmed = String(rawDetail || "").trim();
 
   // 1. Notifikasi tiket baru dibuat ("Ticket TKT-xxx has been created")
   const createdMatch = trimmed.match(
@@ -153,7 +158,7 @@ function translateCoreDetail(
 
   // 5. Konfirmasi Ditutup (CLOSE / CLOSED)
   const closeMatch = trimmed.match(
-    /^(?:tiket dikonfirmasi ditutup|ticket confirmed as closed|チケットがクローズ(?:\s*\(完了\))?\s*として確認されました)(?:\s*[-–]\s*(?:catatan|note|メモ)[:：]\s*(.+))?$/i
+    /^(?:tiket dikonfirmasi ditutup|ticket confirmed as closed|チケットがクローズ(?:\s*完了)?\s*として確認されました)(?:\s*[-–]\s*(?:catatan|note|メモ)[:：]\s*(.+))?$/i
   );
   if (actionType === "CLOSE" || closeMatch) {
     const note = closeMatch?.[1]?.trim();
@@ -191,7 +196,9 @@ function translateCoreDetail(
       trimmed
     )
   ) {
-    if (lang === "ja") return "チケット申請がユーザーによりキャンセルされました";
+    if (lang === "ja") {
+      return "チケット申請がユーザーによりキャンセルされました";
+    }
     if (lang === "en") return "Ticket request was cancelled by user";
     return "Ajuan tiket dibatalkan oleh pengguna";
   }
@@ -237,7 +244,7 @@ export function translateTicketSystemText(
   actionType?: TicketActionType
 ): string {
   if (!rawText) return "";
-  const trimmed = rawText.trim();
+  const trimmed = String(rawText).trim();
 
   const chatHeaderMatch = trimmed.match(
     /^\[(?:Konfirmasi|Confirmation|確認[:：]?)\s*([^\]]+)\]\s*(.+)$/i
@@ -273,9 +280,7 @@ export function translateTicketSystemText(
     }
 
     if (lang === "ja") return `[確認: ${roleLabel}] ${translatedDetail}`;
-    if (lang === "en") {
-      return `[Confirmation ${roleLabel}] ${translatedDetail}`;
-    }
+    if (lang === "en") return `[Confirmation ${roleLabel}] ${translatedDetail}`;
     return `[Konfirmasi ${roleLabel}] ${translatedDetail}`;
   }
 
@@ -288,12 +293,23 @@ export function getUserNotifKey(user: any): string {
 }
 
 export function getUserRoleNormalized(user: any): string {
-  const r = user?.role;
-  const raw =
-    typeof r === "object"
-      ? r?.name || r?.roleName || r?.code || ""
-      : String(r || "");
-  return raw.toLowerCase().replace(/[\s_-]/g, "");
+  if (!user) return "";
+  const r = user.role;
+  let raw = "";
+  if (typeof r === "string") {
+    raw = r;
+  } else if (typeof r === "object" && r !== null) {
+    raw = r.name || r.roleName || r.code || r.slug || "";
+  } else if (typeof user.roleName === "string") {
+    raw = user.roleName;
+  } else if (Array.isArray(user.roles) && user.roles.length > 0) {
+    const first = user.roles[0];
+    raw =
+      typeof first === "string"
+        ? first
+        : first?.name || first?.role?.name || "";
+  }
+  return String(raw).toLowerCase().replace(/[\s_-]/g, "");
 }
 
 export function isStaffRole(user: any): boolean {
@@ -304,6 +320,7 @@ export function isStaffRole(user: any): boolean {
     "systemadmin",
     "administrator",
     "itadmin",
+    "superadministrator",
   ].includes(clean);
 }
 
@@ -312,7 +329,9 @@ export function formatActorRoleLabel(user: any): string {
   if (clean === "superadmin" || clean === "superadministrator") {
     return "Superadmin";
   }
-  if (["admin", "systemadmin", "administrator", "itadmin"].includes(clean)) {
+  if (
+    ["admin", "systemadmin", "administrator", "itadmin"].includes(clean)
+  ) {
     return "Admin";
   }
   return "User";
@@ -322,9 +341,10 @@ function mapDbNotificationToActivity(
   row: any,
   userKey: string
 ): TicketActivityNotification {
-  const titleStr = String(row.title || "").trim();
-  const msgStr = String(row.message || "").trim();
-  const linkStr = String(row.link || "").trim();
+  const safeRow = row && typeof row === "object" ? row : {};
+  const titleStr = String(safeRow.title || "").trim();
+  const msgStr = String(safeRow.message || "").trim();
+  const linkStr = String(safeRow.link || "").trim();
 
   // Ekstrak nomor tiket dari [TKT-...] atau teks pesan
   const bracketNumMatch = titleStr.match(/\[([^\]]+)\]/);
@@ -332,7 +352,9 @@ function mapDbNotificationToActivity(
     /\b(TKT-\d+(?:-\d+)?)\b/i
   );
   const ticketIdMatch = linkStr.match(/\/(\d+)(?:\?|$)/);
-  const ticketId = ticketIdMatch ? Number(ticketIdMatch[1]) : row.id;
+  const ticketId = ticketIdMatch
+    ? Number(ticketIdMatch[1])
+    : safeRow.ticketId ?? safeRow.id ?? 0;
   const ticketNumber = bracketNumMatch
     ? bracketNumMatch[1]
     : inlineNumMatch
@@ -386,17 +408,25 @@ function mapDbNotificationToActivity(
     actorRole = /admin/i.test(actorName) ? "Admin" : "User";
   }
 
+  const rawDate = safeRow.createdAt || safeRow.created_at;
+  const parsedDate = rawDate ? new Date(rawDate) : null;
+  const safeCreatedAt =
+    parsedDate && !Number.isNaN(parsedDate.getTime())
+      ? parsedDate.toISOString()
+      : new Date().toISOString();
+
   return {
-    id: String(row.id),
+    id: String(safeRow.id ?? `notif-${Date.now()}-${Math.random()}`),
     ticketId,
     ticketNumber,
-    ticketTitle: titleStr.replace(/^\[[^\]]+\]\s*/, "") || ticketNumber,
+    ticketTitle:
+      titleStr.replace(/^\[[^\]]+\]\s*/, "") || ticketNumber,
     actionType,
     actorName,
     actorRole,
     detailText,
-    createdAt: row.createdAt || new Date().toISOString(),
-    readBy: row.isRead ? [userKey] : [],
+    createdAt: safeCreatedAt,
+    readBy: safeRow.isRead ? [userKey] : [],
   };
 }
 
@@ -412,11 +442,10 @@ export async function syncNotificationsFromServer(
       : Array.isArray(json?.data)
       ? json.data
       : [];
-
     const userKey = getUserNotifKey(user);
-    const mapped = rows.map((r: any) =>
-      mapDbNotificationToActivity(r, userKey)
-    );
+    const mapped = rows
+      .filter((r: any) => r && typeof r === "object")
+      .map((r: any) => mapDbNotificationToActivity(r, userKey));
     serverNotificationsCache = mapped;
     return mapped;
   } catch {
@@ -457,6 +486,7 @@ export async function pushTicketActivityNotification(
   } catch {
     // Abaikan jika gagal sementara
   }
+
   return entry;
 }
 

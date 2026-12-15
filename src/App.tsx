@@ -1,19 +1,23 @@
-import React, { lazy, Suspense, useEffect } from "react";
+import React, { lazy, Suspense, useEffect, useRef } from "react";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
 import type { RootState } from "@/store";
 import LoadingOverlay from "@/components/common/LoadingOverlay";
 import { TicketNotificationListener } from "@/components/TicketNotificationListener";
+import {
+  initAuthUserFromToken,
+  unsetAuthUserActionCreator,
+} from "@/store/authUser/action";
+import { getAccessToken, clearAccessToken } from "@/services/api/client";
+import { LoginPage as Login } from "@/pages/Login/Login";
 
 // 1. LAZY LOADING COMPONENT IMPORTS
-const Login = lazy(() =>
-  import("@/pages/Login/Login").then((m) => ({ default: m.LoginPage }))
-);
 const Landing = lazy(() => import("@/pages/Landing"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const RoleSelection = lazy(() => import("@/pages/RoleSelection"));
@@ -36,14 +40,14 @@ const DetailRole = lazy(() => import("@/pages/Roles/pages/detail"));
 
 // Departments
 const Departments = lazy(() => import("@/pages/Departments"));
-const CreateDepartment = lazy(() =>
-  import("@/pages/Departments/pages/create")
+const CreateDepartment = lazy(
+  () => import("@/pages/Departments/pages/create")
 );
-const UpdateDepartment = lazy(() =>
-  import("@/pages/Departments/pages/update")
+const UpdateDepartment = lazy(
+  () => import("@/pages/Departments/pages/update")
 );
-const DetailDepartment = lazy(() =>
-  import("@/pages/Departments/pages/detail")
+const DetailDepartment = lazy(
+  () => import("@/pages/Departments/pages/detail")
 );
 
 // Ticket Categories & Tickets
@@ -70,7 +74,8 @@ const PortalProfile = lazy(() => import("@/pages/Portal/PortalProfile"));
 // 2. AUTH HELPERS & ROUTE GUARDS
 const useAuth = () => {
   const user = useSelector((state: RootState) => state.authUser?.user);
-  return { isAuth: !!user, user };
+  const hasToken = Boolean(getAccessToken());
+  return { isAuth: Boolean(user && hasToken), user: hasToken ? user : null };
 };
 
 const getNormalizedRole = (user: any): string => {
@@ -104,6 +109,23 @@ const getNormalizedRole = (user: any): string => {
     return "admin";
   }
   return normalized;
+};
+
+const AdminNotificationGate = () => {
+  const { isAuth, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuth || !user) return null;
+  if (location.pathname === "/" || location.pathname === "/login") {
+    return null;
+  }
+
+  const role = getNormalizedRole(user);
+  if (role !== "admin" && role !== "superadmin") {
+    return null;
+  }
+
+  return <TicketNotificationListener />;
 };
 
 interface Props {
@@ -181,6 +203,28 @@ const portalRoutes: RouteDef[] = [
 
 // 3. ROUTING ENGINE
 export default function App() {
+  const dispatch = useDispatch();
+  const didInitRef = useRef(false);
+
+  useEffect(() => {
+    if (!didInitRef.current) {
+      didInitRef.current = true;
+      if (getAccessToken()) {
+        dispatch(initAuthUserFromToken() as any);
+      }
+    }
+
+    const handleSessionExpired = () => {
+      clearAccessToken();
+      dispatch(unsetAuthUserActionCreator());
+    };
+
+    window.addEventListener("auth-session-expired", handleSessionExpired);
+    return () => {
+      window.removeEventListener("auth-session-expired", handleSessionExpired);
+    };
+  }, [dispatch]);
+
   useEffect(() => {
     const savedTheme = localStorage.getItem("dms-qa-theme");
     const activeTheme = typeof savedTheme === "string" ? savedTheme : "light";
@@ -208,7 +252,7 @@ export default function App() {
   return (
     <Router>
       <LoadingOverlay />
-      <TicketNotificationListener />
+      <AdminNotificationGate />
       <Suspense fallback={<FallbackLoader />}>
         <Routes>
           {/* Public / Auth */}

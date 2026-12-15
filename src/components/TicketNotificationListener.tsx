@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
   CheckCircle2,
@@ -66,10 +66,16 @@ const listenerTranslations = {
 
 export function TicketNotificationListener() {
   const navigate = useNavigate();
+  const location = useLocation();
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
-  const canViewConfirmationLog = Boolean(authUser && isStaffRole(authUser));
+
+  const isPublicPage =
+    location.pathname === "/" || location.pathname === "/login";
+  const canViewConfirmationLog = Boolean(
+    !isPublicPage && authUser && isStaffRole(authUser)
+  );
 
   const { language } = useLanguage();
   const savedLang =
@@ -83,37 +89,42 @@ export function TicketNotificationListener() {
   const [openPanel, setOpenPanel] = useState(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
-
   const userKey = getUserNotifKey(authUser);
 
   const syncNotifications = useCallback(
     async (showToastForNew = false) => {
       if (!canViewConfirmationLog) return;
-      const list = await syncNotificationsFromServer(authUser);
-      setItems(list);
+      try {
+        const rawList = await syncNotificationsFromServer(authUser);
+        const list = Array.isArray(rawList) ? rawList : [];
+        setItems(list);
 
-      if (!initializedRef.current) {
-        list.forEach((n) => seenIdsRef.current.add(n.id));
-        initializedRef.current = true;
-        return;
-      }
+        if (!initializedRef.current) {
+          list.forEach((n) => {
+            if (n?.id) seenIdsRef.current.add(n.id);
+          });
+          initializedRef.current = true;
+          return;
+        }
 
-      if (showToastForNew) {
-        for (const n of list) {
-          if (!seenIdsRef.current.has(n.id)) {
+        if (showToastForNew) {
+          for (const n of list) {
+            if (!n?.id || seenIdsRef.current.has(n.id)) continue;
             seenIdsRef.current.add(n.id);
+
             const isSelf =
               n.actorId !== undefined &&
               authUser?.id !== undefined &&
               String(n.actorId) === String(authUser.id);
+
             if (!isSelf && !(n.readBy || []).includes(userKey)) {
               const localizedDetail = translateTicketSystemText(
-                n.detailText,
+                n.detailText || "",
                 activeLang,
                 n.actionType
               );
               const localizedRole = translateActorRole(
-                n.actorRole,
+                n.actorRole || "",
                 activeLang
               );
               notify.info(
@@ -124,6 +135,8 @@ export function TicketNotificationListener() {
             }
           }
         }
+      } catch (err) {
+        console.error("Failed to sync confirmation notifications:", err);
       }
     },
     [authUser, canViewConfirmationLog, activeLang, t.toastConfirmedBy, userKey]
@@ -142,8 +155,8 @@ export function TicketNotificationListener() {
 
     const onLocalEvent = () => syncNotifications(true);
     const interval = setInterval(() => syncNotifications(true), 3500);
-
     window.addEventListener("ticket-activity-notified", onLocalEvent);
+
     return () => {
       window.removeEventListener("ticket-activity-notified", onLocalEvent);
       clearInterval(interval);
@@ -191,8 +204,11 @@ export function TicketNotificationListener() {
     return <RefreshCw className="h-4 w-4 text-amber-600" />;
   };
 
-  const formatNotifDate = (dateStr: string) => {
+  const formatNotifDate = (dateStr?: string) => {
+    if (!dateStr) return "-";
     const dateObj = new Date(dateStr);
+    if (Number.isNaN(dateObj.getTime())) return "-";
+
     if (activeLang === "ja") {
       return format(dateObj, "MM月dd日 HH:mm", { locale: localeJA });
     }
@@ -247,16 +263,17 @@ export function TicketNotificationListener() {
               items.map((item) => {
                 const isUnread = !(item.readBy || []).includes(userKey);
                 const localizedDetail = translateTicketSystemText(
-                  item.detailText,
+                  item.detailText || "",
                   activeLang,
                   item.actionType
                 );
                 const localizedRole = translateActorRole(
-                  item.actorRole,
+                  item.actorRole || "",
                   activeLang
                 );
                 const actorLabel =
-                  item.actionType === "COMMENT" || item.actionType === "CREATED"
+                  item.actionType === "CREATED" ||
+                  item.actionType === "COMMENT"
                     ? t.actionBy
                     : t.confirmedBy;
 

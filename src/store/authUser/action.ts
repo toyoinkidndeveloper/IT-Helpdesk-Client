@@ -4,6 +4,7 @@ import {
   logout as apiLogout,
   changePassword,
 } from "@/services/api/auth";
+import { getAccessToken, clearAccessToken } from "@/services/api/client";
 import type {
   AuthUser,
   SetAuthUserAction,
@@ -77,13 +78,24 @@ export function unsetAuthUserActionCreator(): UnsetAuthUserAction {
 
 export function initAuthUserFromToken() {
   return async (dispatch: (action: unknown) => void) => {
+    const token = getAccessToken();
+    if (!token) {
+      clearAccessToken();
+      dispatch(unsetAuthUserActionCreator());
+      return;
+    }
+
     try {
       const user = await getUserProfile();
       if (user) {
         dispatch(setAuthUserActionCreator(user as unknown as AuthUser));
+      } else {
+        clearAccessToken();
+        dispatch(unsetAuthUserActionCreator());
       }
     } catch (error) {
       console.error("Failed to initialize user from token:", error);
+      clearAccessToken();
       dispatch(unsetAuthUserActionCreator());
     }
   };
@@ -102,18 +114,20 @@ export function asyncSetAuthUser({
       const result = await login(username, password);
 
       if (result.status === "success" && result.data) {
-        const profileData = await getUserProfile();
+        const profileData = await getUserProfile().catch(() => null);
         const finalUser = (profileData || result.data) as unknown as AuthUser;
 
         notify.success(t.loginSuccess);
         dispatch(setAuthUserActionCreator(finalUser));
         return { success: true, user: finalUser };
       } else {
+        clearAccessToken();
         notify.error(result.message || t.loginFailed);
         dispatch(unsetAuthUserActionCreator());
         return { success: false, user: null };
       }
     } catch (error) {
+      clearAccessToken();
       const errorMessage =
         error instanceof Error ? error.message : t.loginFailed;
       notify.error(errorMessage);
@@ -131,10 +145,11 @@ export function asyncLogout() {
       if (result.status === "success") {
         notify.success(t.logoutSuccess);
       }
-      dispatch(unsetAuthUserActionCreator());
     } catch (error) {
       console.error("Logout error:", error);
       notify.error(t.logoutFailed);
+    } finally {
+      clearAccessToken();
       dispatch(unsetAuthUserActionCreator());
     }
   };
@@ -155,6 +170,7 @@ export function asyncChangePassword({
       if (result.status === "success") {
         notify.success(t.passwordChanged);
         setTimeout(() => {
+          clearAccessToken();
           dispatch(unsetAuthUserActionCreator());
         }, 3000);
       } else {

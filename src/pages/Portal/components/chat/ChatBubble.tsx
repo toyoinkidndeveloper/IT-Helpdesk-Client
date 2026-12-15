@@ -84,7 +84,7 @@ const bubbleTranslations = {
 };
 
 const QUICK_EMOTES = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-const EXTRA_EMOTES = ["🎉", "🔥", "👏", "✅", "💯", "👌"];
+const EXTRA_EMOTES = ["🎉", "🔥", "👏", "✅", "💯", "👀"];
 
 export interface ReactionItem {
   emoji: string;
@@ -118,7 +118,9 @@ function getApiOrigin(): string {
     (import.meta as any).env?.VITE_API_URL ||
     (import.meta as any).env?.VITE_BASE_URL ||
     "";
-  return apiBase.replace(/\/api\/?$/, "").replace(/\/$/, "");
+  return String(apiBase)
+    .replace(/\/api\/?$/, "")
+    .replace(/\/$/, "");
 }
 
 function normalizeFileUrl(rawUrl: string): string {
@@ -136,7 +138,6 @@ function extractAttachment(message: any) {
     message.attachment_url ||
     message.attachmentUrl ||
     "";
-
   const fileName =
     message.file_name ||
     message.fileName ||
@@ -144,9 +145,7 @@ function extractAttachment(message: any) {
       ? rawUrl.split("/").pop()?.split("?")[0]
       : "") ||
     "";
-
   const fileType = message.file_type || message.fileType || "";
-
   return {
     fileUrl: normalizeFileUrl(String(rawUrl || "")),
     fileName: String(fileName || ""),
@@ -185,6 +184,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [thumbError, setThumbError] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openMenuDownward, setOpenMenuDownward] = useState(false);
@@ -202,7 +202,10 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   useEffect(() => {
     if (!pickerOpen) return;
     const handleOutsidePointer = (e: PointerEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+      if (
+        pickerRef.current &&
+        !pickerRef.current.contains(e.target as Node)
+      ) {
         setPickerOpen(false);
         setShowMoreEmotes(false);
       }
@@ -225,7 +228,8 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   const hasAttachment = Boolean(fileUrl || fileName);
   const isVoiceNoteName = /^voice-note-/i.test(fileName);
 
-  const msgSenderId = message.user_id ?? message.userId ?? message.user?.id;
+  const msgSenderId =
+    message.user_id ?? message.userId ?? message.user?.id;
   const isOwner =
     Boolean(message.is_me) ||
     Boolean(message.user?.is_me) ||
@@ -236,13 +240,19 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
       String(msgSenderId) === String(effectiveUserId));
 
   const createdAt = message.created_at || message.createdAt;
-  const formattedDate = createdAt
-    ? format(new Date(createdAt), "dd MMM yyyy, HH:mm")
-    : "";
+  const parsedCreatedAt = createdAt ? new Date(createdAt) : null;
+  const isValidCreatedAt = Boolean(
+    parsedCreatedAt && !Number.isNaN(parsedCreatedAt.getTime())
+  );
+
+  const formattedDate =
+    isValidCreatedAt && parsedCreatedAt
+      ? format(parsedCreatedAt, "dd MMM yyyy, HH:mm")
+      : "";
 
   const isWithin20Minutes = () => {
-    if (!createdAt) return true;
-    return differenceInMinutes(new Date(nowTick), new Date(createdAt)) < 20;
+    if (!isValidCreatedAt || !parsedCreatedAt) return true;
+    return differenceInMinutes(new Date(nowTick), parsedCreatedAt) < 20;
   };
 
   const isImageFile =
@@ -250,15 +260,15 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     !thumbError &&
     (fileUrl.startsWith("data:image/") ||
       fileType.startsWith("image/") ||
-      /\.(jpg|jpeg|png|gif|webp|svg|bmp)$/i.test(fileName) ||
-      /\.(jpg|jpeg|png|gif|webp|svg|bmp)$/i.test(fileUrl));
+      /\.(jpg|jpeg|png|gif|webp|jfif|svg|bmp|ico|avif)$/i.test(fileName) ||
+      /\.(jpg|jpeg|png|gif|webp|jfif|svg|bmp|ico|avif)$/i.test(fileUrl));
 
   const isAudioFile =
     Boolean(fileUrl) &&
     (fileType.startsWith("audio/") ||
       fileUrl.startsWith("data:audio/") ||
       isVoiceNoteName ||
-      /\.(mp3|wav|m4a|aac|oga|opus|ogg|webm)$/i.test(fileName) ||
+      /\.(mp3|wav|m4a|aac|oga|opus)$/i.test(fileName) ||
       /\.(mp3|wav|m4a|aac|oga|opus)$/i.test(fileUrl)) &&
     !fileType.startsWith("video/");
 
@@ -290,17 +300,30 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
 
   const senderName =
     message.user?.fullName ||
+    message.user?.name ||
+    message.senderName ||
     message.user?.username ||
     message.userName ||
     (isOwner ? lang.you : lang.user);
 
-  const senderInitial = senderName.charAt(0).toUpperCase();
-  const senderAvatar = !isOwner
-    ? message.user?.avatar || message.user?.photoUrl || null
-    : null;
+  const senderInitial = String(senderName || "U")
+    .charAt(0)
+    .toUpperCase();
+
+  const rawSenderAvatar =
+    message.senderAvatar ||
+    message.user?.avatar ||
+    message.user?.photoUrl ||
+    null;
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [rawSenderAvatar]);
+
+  const senderAvatar =
+    !avatarError && rawSenderAvatar ? rawSenderAvatar : null;
 
   const targetMessageId = message.id;
-
   const effectiveReply: ReplyTargetInfo | null =
     replyTarget || message.replyTo || null;
 
@@ -372,7 +395,9 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
       try {
         await navigator.clipboard.writeText(displayContent);
         notify.success(lang.copied);
-      } catch {}
+      } catch {
+        // Abaikan jika clipboard diblokir browser
+      }
     }
     setPickerOpen(false);
     setShowMoreEmotes(false);
@@ -398,7 +423,9 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
     }
   };
 
-  const handleEditKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleEditKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>
+  ) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (editContent.trim() && !updating && isWithin20Minutes()) {
@@ -439,6 +466,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                   <img
                     src={senderAvatar}
                     alt={senderName}
+                    onError={() => setAvatarError(true)}
                     className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
                   />
                 ) : (
@@ -465,15 +493,18 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                 <span className="font-semibold text-slate-600 dark:text-slate-300">
                   {senderName}
                 </span>
-                <span>•</span>
-                <span>{formattedDate}</span>
+                {formattedDate && (
+                  <>
+                    <span>•</span>
+                    <span>{formattedDate}</span>
+                  </>
+                )}
                 {(message.is_edited || message.isEdited) && (
                   <span className="italic text-slate-400">{lang.edited}</span>
                 )}
               </div>
             )}
 
-            {/* MENU KLIK KANAN / TAHAN: REAKSI EMOJI + REPLY */}
             {pickerOpen && (
               <div
                 ref={pickerRef}
@@ -499,7 +530,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       <button
                         key={emoji}
                         type="button"
-                        onPointerDown={(e) => handleSelectEmote(e, emoji)}
                         onClick={(e) => handleSelectEmote(e, emoji)}
                         className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-base sm:text-lg transition-transform hover:scale-125 active:scale-95 cursor-pointer select-none ${
                           isSelected
@@ -531,7 +561,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       <button
                         key={emoji}
                         type="button"
-                        onPointerDown={(e) => handleSelectEmote(e, emoji)}
                         onClick={(e) => handleSelectEmote(e, emoji)}
                         className="w-7 h-7 rounded-full flex items-center justify-center text-base hover:bg-slate-100 dark:hover:bg-slate-800 hover:scale-125 transition-transform cursor-pointer select-none"
                       >
@@ -620,7 +649,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-300/90 dark:border-slate-700"
                   }`}
                 >
-                  {/* KUTIPAN REPLY */}
                   {effectiveReply && !isEditing && (
                     <button
                       type="button"
@@ -662,8 +690,8 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                   {isEditing ? (
                     <div className="flex flex-col gap-2 w-full min-w-[200px] sm:min-w-[280px]">
                       <Textarea
-                        rows={2}
                         autoFocus
+                        rows={2}
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}
                         onKeyDown={handleEditKeyDown}
@@ -675,9 +703,9 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          onClick={onCancelEdit}
                           disabled={updating}
-                          className={`h-7 px-2.5 text-xs rounded-full cursor-pointer ${
+                          onClick={onCancelEdit}
+                          className={`h-7 px-2.5 rounded-full text-xs cursor-pointer ${
                             isOwner
                               ? "text-white hover:bg-white/15 hover:text-white"
                               : "text-slate-600 dark:text-slate-300"
@@ -776,9 +804,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                           ) : (
                             <div
                               className={`${
-                                isImageFile || isVideoFile
-                                  ? "pt-2 border-t"
-                                  : ""
+                                isImageFile || isVideoFile ? "pt-2 border-t" : ""
                               } flex items-center justify-between gap-2 text-xs ${
                                 isOwner
                                   ? "border-white/20"
@@ -865,7 +891,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               )}
             </div>
 
-            {/* BADGE EMOTICON REACTION */}
             {reactions.length > 0 && (
               <div
                 className={`flex flex-wrap items-center gap-1 -mt-2 relative z-10 px-2 ${
@@ -899,7 +924,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               </div>
             )}
 
-            {/* TOMBOL EDIT & HAPUS */}
             {isOwner && !isEditing && !isTicketDisabled && (
               <div className="flex items-center gap-2.5 mt-1 px-1.5 text-[11px] text-slate-400">
                 {!showSenderHeader &&
@@ -934,9 +958,10 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
 
       {previewOpen && fileUrl && (
         <MediaPreview
-          fileUrl={fileUrl}
           fileName={fileName}
           fileType={fileType}
+          fileUrl={fileUrl}
+          isOpen={previewOpen}
           onClose={() => setPreviewOpen(false)}
         />
       )}

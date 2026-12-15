@@ -4,6 +4,8 @@ import { ChatBubble } from "./ChatBubble";
 import { ChatInput, type ReplyTargetInfo } from "./ChatInput";
 import { VoiceNoteRecorder } from "@/components/VoiceNoteRecorder";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAppSelector } from "@/hooks/useAppSelector";
+import { getAccountAvatarKey } from "@/components/layout/profile";
 import { format, differenceInMinutes } from "date-fns";
 import { notify } from "@/lib/toast";
 import { translateTicketSystemText } from "@/utils/ticketActivityNotifications";
@@ -110,6 +112,11 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
   const lang =
     chatSectionTranslations[activeLang] || chatSectionTranslations.en;
 
+  const authUser = useAppSelector(
+    (state: any) => state.authUser?.user || state.auth?.user
+  );
+  const [, setProfileVersion] = useState(0);
+
   const isTicketInactive = [
     "CANCELLED",
     "CLOSED",
@@ -117,8 +124,6 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     "DIBATALKAN",
     "SELESAI",
   ].includes(ticketStatus.toUpperCase());
-
-  const isStaffLocked = isStaffView && !isTicketTaken && !isTicketInactive;
 
   const {
     messages,
@@ -138,6 +143,21 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     refetchMessages,
   } = useChat(ticketId) as any;
 
+  const hasTakeConfirmationInMessages = useMemo(() => {
+    const list = Array.isArray(messages) ? messages : [];
+    return list.some((m: any) =>
+      /\[(?:Konfirmasi|Confirmation|確認)[^\]]*\]\s*(?:Tiket diambil|Ticket taken|チケットを担当)/i.test(
+        String(m?.content || "")
+      )
+    );
+  }, [messages]);
+
+  const effectiveTicketTaken = Boolean(
+    isTicketTaken || hasTakeConfirmationInMessages
+  );
+  const isStaffLocked =
+    isStaffView && !effectiveTicketTaken && !isTicketInactive;
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isRecordingVN, setIsRecordingVN] = useState(false);
   const [replyingTo, setReplyingTo] = useState<ReplyTargetInfo | null>(null);
@@ -145,14 +165,33 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     null
   );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [reactingKey, setReactingKey] = useState<string | null>(null);
 
-  // Sinkronisasi real-time lintas perangkat (polling setiap 3 detik)
+  // Sinkronisasi real-time lintas perangkat & pembaruan profil
   useEffect(() => {
-    if (!ticketId || typeof refetchMessages !== "function") return;
+    const handleProfileUpdate = () => {
+      setProfileVersion((v) => v + 1);
+      if (typeof refetchMessages === "function") refetchMessages();
+    };
+    window.addEventListener("profile-data-updated", handleProfileUpdate);
+    window.addEventListener("profile-avatar-updated", handleProfileUpdate);
+
+    if (!ticketId || typeof refetchMessages !== "function") {
+      return () => {
+        window.removeEventListener("profile-data-updated", handleProfileUpdate);
+        window.removeEventListener(
+          "profile-avatar-updated",
+          handleProfileUpdate
+        );
+      };
+    }
+
     const handleSync = () => refetchMessages();
     window.addEventListener("chat-messages-updated", handleSync);
     const poll = setInterval(handleSync, 3000);
     return () => {
+      window.removeEventListener("profile-data-updated", handleProfileUpdate);
+      window.removeEventListener("profile-avatar-updated", handleProfileUpdate);
       window.removeEventListener("chat-messages-updated", handleSync);
       clearInterval(poll);
     };
@@ -163,6 +202,10 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     emoji: string
   ) => {
     if (!ticketId || isTicketInactive || isStaffLocked) return;
+    const lockKey = `${messageId}-${emoji}`;
+    if (reactingKey === lockKey) return;
+
+    setReactingKey(lockKey);
     try {
       await toggleCommentReaction(ticketId, messageId, emoji);
       if (typeof refetchMessages === "function") {
@@ -170,6 +213,8 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
       }
     } catch (err: any) {
       notify.error(err?.message || "Gagal memperbarui reaksi");
+    } finally {
+      setReactingKey(null);
     }
   };
 
@@ -193,7 +238,6 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     if (isTicketInactive || isStaffLocked) return;
     const fileToSend = selectedFile;
     const activeReply = replyingTo;
-
     await handleSendMessage(fileToSend, activeReply);
     setSelectedFile(null);
     setReplyingTo(null);
@@ -257,13 +301,18 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
     }
   };
 
+  const activeUserAvatarKey = getAccountAvatarKey(authUser);
+  const activeUserLocalAvatar = activeUserAvatarKey
+    ? localStorage.getItem(activeUserAvatarKey)
+    : null;
+
   return (
     <div className="flex flex-col h-full min-h-0 bg-slate-50/70 dark:bg-slate-950 rounded-2xl p-3 sm:p-5 shadow-xs border border-slate-200/70 dark:border-slate-800 overflow-hidden">
       <h3 className="text-sm sm:text-lg font-bold text-slate-800 dark:text-slate-200 mb-2.5 sm:mb-3 pb-2.5 sm:pb-3 border-b border-slate-200/70 dark:border-slate-800 text-left shrink-0">
         {lang.title}
       </h3>
 
-      {!isStaffView && !isTicketTaken && !isTicketInactive && (
+      {!isStaffView && !effectiveTicketTaken && !isTicketInactive && (
         <div className="mb-2.5 sm:mb-3 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-start gap-2 text-left shrink-0">
           <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="text-[11px] sm:text-xs font-medium text-amber-800 dark:text-amber-200 leading-snug sm:leading-relaxed">
@@ -325,15 +374,57 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               const isSameMinuteAsPrev =
                 isSameSenderAsPrev && currTimeStr === prevTimeStr;
 
-              const localizedMessage = msg.content
-                ? {
-                    ...msg,
-                    content: translateTicketSystemText(
-                      msg.content,
-                      activeLang
-                    ),
-                  }
-                : msg;
+              const isCurrentAuthSender =
+                authUser &&
+                currSenderId &&
+                String(authUser.id) === currSenderId;
+
+              const baseUser = msg.user || {};
+              const avatarStorageKey = getAccountAvatarKey({
+                id: currSenderId,
+                username: baseUser.username,
+              });
+              const cachedAvatar = avatarStorageKey
+                ? localStorage.getItem(avatarStorageKey)
+                : null;
+
+              const resolvedSenderName =
+                (isCurrentAuthSender &&
+                  (authUser.fullName || authUser.name)) ||
+                baseUser.fullName ||
+                baseUser.name ||
+                baseUser.username ||
+                msg.senderName ||
+                "User";
+
+              const resolvedSenderAvatar =
+                (isCurrentAuthSender &&
+                  (authUser.avatar ||
+                    authUser.photoUrl ||
+                    activeUserLocalAvatar)) ||
+                baseUser.avatar ||
+                baseUser.photoUrl ||
+                baseUser.profilePhoto ||
+                cachedAvatar ||
+                msg.senderAvatar ||
+                null;
+
+              const localizedMessage = {
+                ...msg,
+                senderName: resolvedSenderName,
+                senderAvatar: resolvedSenderAvatar,
+                user: {
+                  ...baseUser,
+                  id: baseUser.id ?? currSenderId,
+                  name: resolvedSenderName,
+                  fullName: resolvedSenderName,
+                  avatar: resolvedSenderAvatar,
+                  photoUrl: resolvedSenderAvatar,
+                },
+                content: msg.content
+                  ? translateTicketSystemText(msg.content, activeLang)
+                  : msg.content,
+              };
 
               return (
                 <ChatBubble
@@ -394,6 +485,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               }}
             />
           </div>
+
           {!isRecordingVN && (
             <div className="flex-1 min-w-0">
               <ChatInput
@@ -440,9 +532,10 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
               aria-label="Close"
               className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-medium text-white cursor-pointer"
             >
-              X
+              ✕
             </button>
           </div>
+
           <div className="p-4 sm:p-6 bg-white dark:bg-slate-950">
             <div className="flex items-start gap-3 sm:gap-4 mb-5 sm:mb-6">
               <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shadow-xs">
@@ -452,6 +545,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                 {lang.deleteModalDesc}
               </DialogDescription>
             </div>
+
             <div className="flex flex-col gap-2">
               <button
                 type="button"
@@ -462,6 +556,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                 <Users className="w-4 h-4 shrink-0" />
                 <span>{lang.deleteForEveryone}</span>
               </button>
+
               <button
                 type="button"
                 disabled={isDeleting}
@@ -471,6 +566,7 @@ export const ChatSection: React.FC<ChatSectionProps> = ({
                 <UserX className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
                 <span>{lang.deleteForMe}</span>
               </button>
+
               <button
                 type="button"
                 disabled={isDeleting}

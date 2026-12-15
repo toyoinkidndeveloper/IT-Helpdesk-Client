@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useLanguage } from "@/context/LanguageContext";
+import { getAccountAvatarKey } from "@/components/layout/profile";
 import { ChatSection } from "@/pages/Portal/components/chat/ChatSection";
 import {
   pushTicketActivityNotification,
@@ -142,10 +143,8 @@ const adminDetailTranslations = {
     adminDesc: "チケットを担当 (Take) またはステータスを更新:",
     mustTakeFirst:
       "先に「チケットを担当 (Take)」をクリックして担当者を確定し、チャットを有効化してください。",
-    finalizedNotice:
-      "このチケットは完了またはクローズされています。",
-    cancelledNotice:
-      "このチケットはユーザーによりキャンセルされました。",
+    finalizedNotice: "このチケットは完了またはクローズされています。",
+    cancelledNotice: "このチケットはユーザーによりキャンセルされました。",
     btnTakeTicket: "チケットを担当 (Take)",
     btnInProgress: "進行中",
     btnResolved: "完了 (Resolved)",
@@ -173,11 +172,9 @@ const adminDetailTranslations = {
 export default function TicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
-
   const { language } = useLanguage();
   const activeLang = (language || "id") as "en" | "id" | "ja";
   const t = adminDetailTranslations[activeLang] || adminDetailTranslations.en;
@@ -185,6 +182,7 @@ export default function TicketDetail() {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [, setProfileTick] = useState(0);
 
   const fetchTicket = useCallback(
     async (silent = false) => {
@@ -200,6 +198,7 @@ export default function TicketDetail() {
       } catch (err) {
         console.warn("Gagal memuat detail tiket:", err);
       }
+
       if (!silent) {
         notify.error(t.notFound);
         navigate("/tickets");
@@ -213,14 +212,27 @@ export default function TicketDetail() {
     fetchTicket(false);
   }, [fetchTicket]);
 
-  // Sinkronisasi otomatis lintas akun & perangkat setiap 3.5 detik
+  // Sinkronisasi otomatis lintas akun & perangkat setiap 3.5 detik + event profil
   useEffect(() => {
     if (!id) return;
     const handleSync = () => fetchTicket(true);
+    const handleProfileRefresh = () => {
+      setProfileTick((n) => n + 1);
+      fetchTicket(true);
+    };
+
     window.addEventListener("tickets-updated", handleSync);
+    window.addEventListener("profile-data-updated", handleProfileRefresh);
+    window.addEventListener("profile-avatar-updated", handleProfileRefresh);
     const interval = setInterval(handleSync, 3500);
+
     return () => {
       window.removeEventListener("tickets-updated", handleSync);
+      window.removeEventListener("profile-data-updated", handleProfileRefresh);
+      window.removeEventListener(
+        "profile-avatar-updated",
+        handleProfileRefresh
+      );
       clearInterval(interval);
     };
   }, [id, fetchTicket]);
@@ -280,6 +292,8 @@ export default function TicketDetail() {
   const formatDateLocalized = (dateStr?: string) => {
     if (!dateStr) return "-";
     const dateObj = new Date(dateStr);
+    if (Number.isNaN(dateObj.getTime())) return "-";
+
     if (activeLang === "ja") {
       return format(dateObj, "yyyy年MM月dd日 HH:mm", { locale: localeJA });
     }
@@ -311,14 +325,95 @@ export default function TicketDetail() {
     upperStatus === "CLOSED" ||
     isTicketCancelled;
 
+  // Cek apakah di riwayat chat sudah pernah ada log konfirmasi Take Ticket
+  const takeComment = Array.isArray((ticket as any).comments)
+    ? (ticket as any).comments.find((c: any) =>
+        /\[(?:Konfirmasi|Confirmation|確認)[^\]]*\]\s*(?:Tiket diambil|Ticket taken|チケットを担当)/i.test(
+          String(c?.content || "")
+        )
+      )
+    : null;
+
   const isTicketTaken = Boolean(
     ticket.assigneeId ||
       ticket.takenAt ||
       (ticket.assignee &&
         (ticket.assignee.id ||
           (ticket.assignee.fullName &&
-            ticket.assignee.fullName !== "Unassigned")))
+            ticket.assignee.fullName !== "Unassigned"))) ||
+      takeComment
   );
+
+  // Sinkronisasi data Pemohon (User) dari API + profil akun aktif jika cocok
+  const rawRequester: any = ticket.requester || {};
+  const isSameAsAuthUser =
+    authUser &&
+    String(authUser.id) ===
+      String(ticket.requesterId ?? rawRequester.id ?? "");
+
+  const requesterAvatarKey = getAccountAvatarKey(
+    isSameAsAuthUser ? authUser : rawRequester
+  );
+  const localRequesterAvatar = requesterAvatarKey
+    ? localStorage.getItem(requesterAvatarKey)
+    : null;
+
+  const requesterDisplayName =
+    (isSameAsAuthUser && (authUser.fullName || authUser.name)) ||
+    rawRequester.fullName ||
+    rawRequester.name ||
+    rawRequester.username ||
+    "-";
+
+  const requesterUsername =
+    (isSameAsAuthUser && authUser.username) || rawRequester.username || "";
+
+  const requesterAvatarUrl =
+    (isSameAsAuthUser && (authUser.avatar || authUser.photoUrl)) ||
+    rawRequester.avatar ||
+    rawRequester.photoUrl ||
+    rawRequester.profilePhoto ||
+    localRequesterAvatar ||
+    "";
+
+  const requesterInitial = String(requesterDisplayName)
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+
+  // Sinkronisasi data PIC (Assigned To)
+  const rawAssignee: any =
+    (ticket.assignee &&
+    (ticket.assignee.id ||
+      (ticket.assignee.fullName && ticket.assignee.fullName !== "Unassigned"))
+      ? ticket.assignee
+      : takeComment?.user) || null;
+
+  const isAssigneeAuthUser =
+    authUser &&
+    rawAssignee &&
+    String(authUser.id) === String(rawAssignee.id ?? "");
+
+  const assigneeAvatarKey = rawAssignee
+    ? getAccountAvatarKey(isAssigneeAuthUser ? authUser : rawAssignee)
+    : null;
+  const localAssigneeAvatar = assigneeAvatarKey
+    ? localStorage.getItem(assigneeAvatarKey)
+    : null;
+
+  const assignedStaffName =
+    (isAssigneeAuthUser && (authUser.fullName || authUser.name)) ||
+    (rawAssignee?.fullName && rawAssignee.fullName !== "Unassigned"
+      ? rawAssignee.fullName
+      : rawAssignee?.username) ||
+    t.unassigned;
+
+  const assignedStaffAvatar =
+    (isAssigneeAuthUser && (authUser.avatar || authUser.photoUrl)) ||
+    rawAssignee?.avatar ||
+    rawAssignee?.photoUrl ||
+    localAssigneeAvatar ||
+    "";
 
   const ticketNumberLabel = ticket.ticketNumber || `TKT-${ticket.id}`;
   const actorName = authUser?.fullName || authUser?.username || "Admin";
@@ -329,9 +424,7 @@ export default function TicketDetail() {
 
     if (isTicketTaken) {
       notify.info(
-        `${ticketNumberLabel} ${t.alreadyTaken} ${
-          ticket.assignee?.fullName || ticket.assignee?.username || "Staff"
-        }`
+        `${ticketNumberLabel} ${t.alreadyTaken} ${assignedStaffName}`
       );
       return;
     }
@@ -340,6 +433,7 @@ export default function TicketDetail() {
     try {
       await takeTicket(ticket.id ?? id);
       await fetchTicket(true);
+
       pushTicketActivityNotification({
         ticketId: ticket.id ?? id,
         ticketNumber: ticketNumberLabel,
@@ -352,6 +446,7 @@ export default function TicketDetail() {
         requesterUsername: ticket.requester?.username,
         detailText: `Tiket diambil (Take) oleh ${actorName}`,
       });
+
       window.dispatchEvent(new Event("tickets-updated"));
       notify.success(
         `[${ticketNumberLabel}] ${t.confirmTaken} ${actorName} (${actorRole})`
@@ -369,8 +464,8 @@ export default function TicketDetail() {
     setUpdating(true);
     try {
       await updateTicket(ticket.id ?? id, { status: newStatus });
-
       const cleanNew = newStatus.toUpperCase();
+
       let confirmMsg = `[Confirmation ${actorRole}] Ticket status updated to ${cleanNew} by ${actorName}`;
       let actionType: "DONE" | "CLOSE" | "REOPEN" | "STATUS_UPDATE" =
         "STATUS_UPDATE";
@@ -393,6 +488,7 @@ export default function TicketDetail() {
       }
 
       await fetchTicket(true);
+
       pushTicketActivityNotification({
         ticketId: ticket.id ?? id,
         ticketNumber: ticketNumberLabel,
@@ -554,7 +650,8 @@ export default function TicketDetail() {
                     </select>
                   ) : (
                     <div className="font-semibold text-slate-700 dark:text-slate-300">
-                      {String(ticket.priority || "").toUpperCase() === "CRITICAL"
+                      {String(ticket.priority || "").toUpperCase() ===
+                      "CRITICAL"
                         ? t.prioCritical
                         : String(ticket.priority || "").toUpperCase() === "HIGH"
                         ? t.prioHigh
@@ -567,13 +664,32 @@ export default function TicketDetail() {
                 </div>
 
                 <div>
-                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                  <div className="text-slate-400 mb-1.5 text-[11px] uppercase font-bold tracking-wider">
                     {t.lblRequester}
                   </div>
-                  <div className="font-semibold text-slate-700 dark:text-slate-300">
-                    {ticket.requester?.fullName ||
-                      ticket.requester?.username ||
-                      "-"}
+                  <div className="flex items-center gap-2.5">
+                    {requesterAvatarUrl ? (
+                      <img
+                        src={requesterAvatarUrl}
+                        alt={requesterDisplayName}
+                        className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs font-bold shrink-0">
+                        {requesterInitial || "U"}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        {requesterDisplayName}
+                      </div>
+                      {requesterUsername &&
+                        requesterUsername !== requesterDisplayName && (
+                          <div className="text-[11px] text-slate-400 truncate">
+                            @{requesterUsername}
+                          </div>
+                        )}
+                    </div>
                   </div>
                 </div>
 
@@ -596,15 +712,34 @@ export default function TicketDetail() {
                 </div>
 
                 <div>
-                  <div className="text-slate-400 mb-1 text-[11px] uppercase font-bold tracking-wider">
+                  <div className="text-slate-400 mb-1.5 text-[11px] uppercase font-bold tracking-wider">
                     {t.lblAssignedTo}
                   </div>
-                  <div className="font-semibold text-slate-700 dark:text-slate-300">
-                    {ticket.assignee?.fullName &&
-                    ticket.assignee?.fullName !== "Unassigned"
-                      ? ticket.assignee.fullName
-                      : ticket.assignee?.username || t.unassigned}
-                  </div>
+                  {isTicketTaken ? (
+                    <div className="flex items-center gap-2.5">
+                      {assignedStaffAvatar ? (
+                        <img
+                          src={assignedStaffAvatar}
+                          alt={assignedStaffName}
+                          className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xs font-bold shrink-0">
+                          {String(assignedStaffName)
+                            .trim()
+                            .charAt(0)
+                            .toUpperCase() || "A"}
+                        </div>
+                      )}
+                      <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                        {assignedStaffName}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                      {t.unassigned}
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -670,7 +805,6 @@ export default function TicketDetail() {
                           {t.btnInProgress}
                         </Button>
                       )}
-
                       <Button
                         size="sm"
                         disabled={updating}
@@ -680,7 +814,6 @@ export default function TicketDetail() {
                         <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
                         {t.btnResolved}
                       </Button>
-
                       <Button
                         size="sm"
                         variant="outline"

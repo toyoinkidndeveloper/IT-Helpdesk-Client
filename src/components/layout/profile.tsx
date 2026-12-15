@@ -75,6 +75,7 @@ export default function PopoverProfile() {
       (authUser as any)?.photoUrl ||
       (authUser as any)?.profilePhoto ||
       null;
+
     setActiveAvatar(savedPerUserAvatar || avatarFromAuth || null);
 
     // 2. Sinkronkan Nama & Email Profil dari localStorage per-user
@@ -97,6 +98,7 @@ export default function PopoverProfile() {
     window.addEventListener("storage", syncProfileAndAvatar);
     window.addEventListener("profile-avatar-updated", syncProfileAndAvatar);
     window.addEventListener("profile-data-updated", syncProfileAndAvatar);
+
     return () => {
       window.removeEventListener("storage", syncProfileAndAvatar);
       window.removeEventListener("profile-avatar-updated", syncProfileAndAvatar);
@@ -104,23 +106,24 @@ export default function PopoverProfile() {
     };
   }, [syncProfileAndAvatar]);
 
-  const text = {
-    en: {
-      logout: "Log Out",
-      profile: "My Profile",
-    },
-    id: {
+  const text =
+    {
+      en: {
+        logout: "Log Out",
+        profile: "My Profile",
+      },
+      id: {
+        logout: "Keluar",
+        profile: "Profil Saya",
+      },
+      ja: {
+        logout: "ログアウト",
+        profile: "マイプロフィール",
+      },
+    }[currentLang] || {
       logout: "Keluar",
       profile: "Profil Saya",
-    },
-    ja: {
-      logout: "ログアウト",
-      profile: "マイプロフィール",
-    },
-  }[currentLang] || {
-    logout: "Keluar",
-    profile: "Profil Saya",
-  };
+    };
 
   const extractName = () => {
     if (savedProfile?.name && savedProfile.name.trim()) {
@@ -217,7 +220,6 @@ export default function PopoverProfile() {
           <ChevronDown className="h-3 w-3 opacity-50 flex-shrink-0" />
         </Button>
       </PopoverTrigger>
-
       <PopoverContent
         align="end"
         className="w-56 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl"
@@ -230,7 +232,6 @@ export default function PopoverProfile() {
             {activeEmail}
           </p>
         </div>
-
         <div className="space-y-0.5 text-left">
           <Button
             variant="ghost"

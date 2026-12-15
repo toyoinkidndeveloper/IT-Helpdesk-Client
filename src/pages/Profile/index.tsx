@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Layout from "@/components/layout/layout";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
@@ -10,8 +10,9 @@ import {
   getAccountProfileDataKey,
 } from "@/components/layout/profile";
 import { asyncGetDepartmentsActionCreator } from "@/store/departments/action";
-import { updateUser } from "@/services/api/users";
-import { Camera, Trash2, Edit3, Check, X } from "lucide-react";
+import { getUserDetail, updateUser } from "@/services/api/users";
+import { MediaPreview } from "@/pages/Portal/components/chat/MediaPreview";
+import { Camera, Trash2, Edit3, Check, X, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,6 +23,34 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { notify } from "@/lib/toast";
+
+function compressImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca file gambar"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(reader.result as string);
+      img.onload = () => {
+        const ratio = Math.min(maxSize / img.width, maxSize / img.height, 1);
+        const targetW = Math.round(img.width * ratio);
+        const targetH = Math.round(img.height * ratio);
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL("image/jpeg", 0.84));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function Profile() {
   const dispatch = useAppDispatch();
@@ -40,34 +69,130 @@ export default function Profile() {
   const profileStorageKey = getAccountProfileDataKey(authUser);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const avatarMenuRef = useRef<HTMLDivElement>(null);
+  const authUserRef = useRef<any>(authUser);
+  authUserRef.current = authUser;
+
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] =
     useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => {
+    const key = getAccountAvatarKey(authUser);
+    const saved = key ? localStorage.getItem(key) : null;
+    return (
+      saved ||
+      authUser?.avatar ||
+      authUser?.photoUrl ||
+      authUser?.profilePhoto ||
+      null
+    );
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false);
 
-  const getDefaultProfile = () => {
-    const defaultDept =
-      (Array.isArray(authUser?.departments) && authUser.departments.length > 0
-        ? typeof authUser.departments[0] === "object"
-          ? authUser.departments[0]?.name
-          : authUser.departments[0]
-        : null) ||
-      authUser?.department?.name ||
-      "Information & Technology";
+  const extractDepartmentName = useCallback((userObj: any): string => {
+    if (!userObj) return "Information & Technology";
+    if (Array.isArray(userObj.departments) && userObj.departments.length > 0) {
+      const first = userObj.departments[0];
+      if (typeof first === "object" && first !== null) {
+        return (
+          first.name || first.department?.name || "Information & Technology"
+        );
+      }
+      if (typeof first === "string" && first.trim()) return first;
+    }
+    if (typeof userObj.department === "object" && userObj.department?.name) {
+      return userObj.department.name;
+    }
+    if (typeof userObj.department === "string" && userObj.department.trim()) {
+      return userObj.department;
+    }
+    return "Information & Technology";
+  }, []);
 
-    return {
-      name: authUser?.fullName || authUser?.name || "Admin",
-      email: authUser?.email || "it@toyoink.co.id",
-      department: defaultDept,
-    };
-  };
+  const getDefaultProfile = useCallback(
+    (userObj: any = authUserRef.current) => ({
+      name: userObj?.fullName || userObj?.name || "Admin",
+      email: userObj?.email || "it@toyoink.co.id",
+      department: extractDepartmentName(userObj),
+    }),
+    [extractDepartmentName]
+  );
 
-  const [profileForm, setProfileForm] = useState(getDefaultProfile);
+  const [profileForm, setProfileForm] = useState(() =>
+    getDefaultProfile(authUser)
+  );
 
   useEffect(() => {
     dispatch(asyncGetDepartmentsActionCreator(1, 100, ""));
   }, [dispatch]);
+
+  // Sinkronisasi awal dari database saat akun dimuat tanpa menimpa foto lokal yang sudah tersimpan
+  const syncAdminProfileFromDb = useCallback(async () => {
+    const currentUser = authUserRef.current;
+    if (!currentUser?.id || isEditing) return;
+
+    try {
+      const fresh = await getUserDetail(currentUser.id);
+      if (!fresh || !fresh.id) return;
+
+      const resolvedDept = extractDepartmentName(fresh);
+      const resolvedName =
+        fresh.fullName || fresh.name || currentUser.fullName || "Admin";
+      const resolvedEmail = fresh.email ?? currentUser.email ?? "";
+
+      const key = getAccountAvatarKey(currentUser);
+      const savedLocalAvatar = key ? localStorage.getItem(key) : null;
+      const serverAvatar =
+        fresh.avatar || fresh.photoUrl || fresh.profilePhoto || null;
+      const resolvedAvatar =
+        serverAvatar ||
+        savedLocalAvatar ||
+        currentUser.avatar ||
+        currentUser.photoUrl ||
+        null;
+
+      const syncedForm = {
+        name: resolvedName,
+        email: resolvedEmail,
+        department: resolvedDept,
+      };
+
+      setProfileForm(syncedForm);
+      setAvatarUrl(resolvedAvatar);
+
+      const profKey = getAccountProfileDataKey(currentUser);
+      if (profKey) {
+        localStorage.setItem(profKey, JSON.stringify(syncedForm));
+      }
+
+      if (key && resolvedAvatar) {
+        try {
+          localStorage.setItem(key, resolvedAvatar);
+        } catch {
+          // Abaikan jika melebihi kuota storage
+        }
+      }
+
+      dispatch({
+        type: "SET_AUTH_USER",
+        payload: {
+          ...currentUser,
+          ...fresh,
+          name: resolvedName,
+          fullName: resolvedName,
+          email: resolvedEmail,
+          avatar: resolvedAvatar,
+          photoUrl: resolvedAvatar,
+          department: fresh.department || resolvedDept,
+          departments: fresh.departments || currentUser.departments,
+        },
+      });
+    } catch {
+      // Gunakan fallback lokal jika jaringan offline
+    }
+  }, [isEditing, extractDepartmentName, dispatch]);
 
   useEffect(() => {
     if (!authUser) {
@@ -79,22 +204,55 @@ export default function Profile() {
       ? localStorage.getItem(avatarStorageKey)
       : null;
     const fromAuth =
-      authUser?.avatar || authUser?.photoUrl || authUser?.profilePhoto || null;
+      authUser?.avatar ||
+      authUser?.photoUrl ||
+      authUser?.profilePhoto ||
+      null;
+
     setAvatarUrl(savedAvatar || fromAuth || null);
 
     if (profileStorageKey) {
       try {
         const rawSaved = localStorage.getItem(profileStorageKey);
-        if (rawSaved) {
+        if (rawSaved && !authUser.fullName) {
           setProfileForm(JSON.parse(rawSaved));
-          return;
+        } else {
+          setProfileForm(getDefaultProfile(authUser));
         }
       } catch {
-        // Abaikan
+        setProfileForm(getDefaultProfile(authUser));
       }
+    } else {
+      setProfileForm(getDefaultProfile(authUser));
     }
-    setProfileForm(getDefaultProfile());
-  }, [authUser, avatarStorageKey, profileStorageKey]);
+  }, [authUser?.id, avatarStorageKey, profileStorageKey, getDefaultProfile]);
+
+  useEffect(() => {
+    if (authUser?.id) {
+      syncAdminProfileFromDb();
+    }
+  }, [authUser?.id, syncAdminProfileFromDb]);
+
+  useEffect(() => {
+    if (!avatarMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (
+        avatarMenuRef.current &&
+        !avatarMenuRef.current.contains(e.target as Node)
+      ) {
+        setAvatarMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAvatarMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [avatarMenuOpen]);
 
   const labels = {
     en: {
@@ -106,11 +264,11 @@ export default function Profile() {
       cancel: "Cancel",
       saveSuccess: "Profile updated permanently",
       changePass: "Change Password",
+      viewPhoto: "View Photo",
       removePhoto: "Remove Photo",
       changePhoto: "Change Photo",
       photoUpdated: "Profile photo updated",
       photoRemoved: "Profile photo removed",
-      photoTooLarge: "Maximum photo size is 2MB",
       selectDept: "Select Department",
       name: "Name",
       username: "Username",
@@ -127,11 +285,11 @@ export default function Profile() {
       cancel: "Batal",
       saveSuccess: "Profil berhasil diperbarui secara permanen",
       changePass: "Ubah Kata Sandi",
+      viewPhoto: "Lihat Foto",
       removePhoto: "Hapus Foto",
-      changePhoto: "Ubah Foto",
+      changePhoto: "Ganti Foto",
       photoUpdated: "Foto profil berhasil diperbarui",
       photoRemoved: "Foto profil berhasil dihapus",
-      photoTooLarge: "Ukuran maksimal foto adalah 2MB",
       selectDept: "Pilih Departemen",
       name: "Nama",
       username: "Nama Pengguna",
@@ -148,11 +306,11 @@ export default function Profile() {
       cancel: "キャンセル",
       saveSuccess: "プロフィールが完全に更新されました",
       changePass: "パスワード変更",
+      viewPhoto: "写真を表示",
       removePhoto: "写真を削除",
       changePhoto: "写真を変更",
       photoUpdated: "プロフィール写真を更新しました",
       photoRemoved: "プロフィール写真を削除しました",
-      photoTooLarge: "写真の最大サイズは2MBです",
       selectDept: "部署を選択",
       name: "名前",
       username: "ユーザー名",
@@ -165,33 +323,74 @@ export default function Profile() {
   const getInitial = (name: string) =>
     name ? name.charAt(0).toUpperCase() : "U";
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !avatarStorageKey) return;
-
-    if (file.size > 2 * 1024 * 1024) {
-      notify.error(labels.photoTooLarge);
-      e.target.value = "";
+  const handleAvatarClick = () => {
+    if (!avatarUrl) {
+      fileInputRef.current?.click();
       return;
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
-      localStorage.setItem(avatarStorageKey, base64);
-      setAvatarUrl(base64);
-      window.dispatchEvent(new Event("profile-avatar-updated"));
-      notify.success(labels.photoUpdated);
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+    setAvatarMenuOpen((prev) => !prev);
   };
 
-  const handleRemovePhoto = () => {
-    if (!avatarStorageKey) return;
-    localStorage.removeItem(avatarStorageKey);
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const base64 = await compressImageToDataUrl(file, 256);
+      setAvatarUrl(base64);
+
+      if (avatarStorageKey) {
+        try {
+          localStorage.setItem(avatarStorageKey, base64);
+        } catch {
+          // Tetap simpan di state & database jika melebihi kuota localStorage
+        }
+      }
+
+      if (authUser?.id) {
+        await updateUser(String(authUser.id), {
+          avatar: base64,
+        } as any).catch(() => {});
+      }
+
+      dispatch({
+        type: "SET_AUTH_USER",
+        payload: { ...authUser, avatar: base64, photoUrl: base64 },
+      });
+
+      window.dispatchEvent(new Event("profile-avatar-updated"));
+      window.dispatchEvent(new Event("tickets-updated"));
+      window.dispatchEvent(new Event("chat-messages-updated"));
+      notify.success(labels.photoUpdated);
+    } catch (err: any) {
+      notify.error(err?.message || "Gagal memproses foto profil");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setAvatarMenuOpen(false);
+    if (avatarStorageKey) {
+      localStorage.removeItem(avatarStorageKey);
+    }
     setAvatarUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+
+    if (authUser?.id) {
+      await updateUser(String(authUser.id), {
+        avatar: null,
+      } as any).catch(() => {});
+    }
+
+    dispatch({
+      type: "SET_AUTH_USER",
+      payload: { ...authUser, avatar: null, photoUrl: null },
+    });
+
     window.dispatchEvent(new Event("profile-avatar-updated"));
+    window.dispatchEvent(new Event("tickets-updated"));
+    window.dispatchEvent(new Event("chat-messages-updated"));
     notify.success(labels.photoRemoved);
   };
 
@@ -205,44 +404,91 @@ export default function Profile() {
       department: profileForm.department,
     };
 
+    const currentAvatar =
+      avatarUrl ||
+      (avatarStorageKey ? localStorage.getItem(avatarStorageKey) : null) ||
+      null;
+
     try {
+      let updatedFromServer: any = null;
       if (authUser?.id) {
         const matchedDept = departments.find(
           (d: any) =>
             d.name === dataToSave.department ||
             String(d.id) === String(dataToSave.department)
         );
+
         const rawRoleId =
           typeof authUser?.role === "object"
             ? (authUser.role as any)?.id
             : authUser?.roleId;
 
-        await updateUser(String(authUser.id), {
+        const basePayload: any = {
           username: authUser.username,
           fullName: dataToSave.name,
           email: dataToSave.email,
-          ...(rawRoleId ? { roleId: Number(rawRoleId) } : {}),
-          ...(matchedDept?.id ? { departmentIds: [Number(matchedDept.id)] } : {}),
-        } as any).catch((err) => {
-          console.warn("Sinkron API user dilewati, menyimpan lokal:", err);
-        });
+          avatar: currentAvatar,
+          department: dataToSave.department,
+        };
+
+        try {
+          updatedFromServer = await updateUser(String(authUser.id), {
+            ...basePayload,
+            ...(rawRoleId ? { roleId: Number(rawRoleId) } : {}),
+            ...(matchedDept?.id
+              ? { departmentIds: [Number(matchedDept.id)] }
+              : {}),
+          });
+        } catch {
+          updatedFromServer = await updateUser(
+            String(authUser.id),
+            basePayload
+          ).catch((err) => {
+            console.warn("Sinkron API user dilewati, menyimpan lokal:", err);
+            return null;
+          });
+        }
       }
 
       if (profileStorageKey) {
         localStorage.setItem(profileStorageKey, JSON.stringify(dataToSave));
       }
 
+      if (avatarStorageKey && currentAvatar) {
+        try {
+          localStorage.setItem(avatarStorageKey, currentAvatar);
+        } catch {
+          // Abaikan kuota storage
+        }
+      }
+
+      const matchedDeptObj = departments.find(
+        (d: any) =>
+          d.name === dataToSave.department ||
+          String(d.id) === String(dataToSave.department)
+      );
+
       dispatch({
         type: "SET_AUTH_USER",
         payload: {
           ...authUser,
+          ...(updatedFromServer?.data || updatedFromServer || {}),
           name: dataToSave.name,
           fullName: dataToSave.name,
           email: dataToSave.email,
+          avatar: currentAvatar,
+          photoUrl: currentAvatar,
+          department: matchedDeptObj || { name: dataToSave.department },
+          departments: matchedDeptObj
+            ? [matchedDeptObj]
+            : [{ name: dataToSave.department }],
         },
       });
 
       window.dispatchEvent(new Event("profile-data-updated"));
+      window.dispatchEvent(new Event("profile-avatar-updated"));
+      window.dispatchEvent(new Event("tickets-updated"));
+      window.dispatchEvent(new Event("chat-messages-updated"));
       setIsEditing(false);
       notify.success(labels.saveSuccess);
     } finally {
@@ -302,11 +548,19 @@ export default function Profile() {
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-100 dark:border-slate-800 p-8 sm:p-12 text-slate-800 dark:text-slate-100">
             <div className="flex flex-col items-center justify-center text-center">
-              <div className="relative group mb-3">
+              {/* AVATAR DENGAN MENU LIHAT FOTO / GANTI FOTO */}
+              <div
+                ref={avatarMenuRef}
+                className="relative inline-flex flex-col items-center mb-3 select-none"
+              >
                 <div
-                  onClick={() => fileInputRef.current?.click()}
-                  title={labels.changePhoto}
-                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden flex items-center justify-center bg-emerald-700 text-white font-bold text-3xl shadow-md border-2 border-white dark:border-slate-800 cursor-pointer relative"
+                  onClick={handleAvatarClick}
+                  title={
+                    avatarUrl
+                      ? `${labels.viewPhoto} / ${labels.changePhoto}`
+                      : labels.changePhoto
+                  }
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden flex items-center justify-center bg-emerald-700 text-white font-bold text-3xl shadow-md border-2 border-white dark:border-slate-800 cursor-pointer relative group transition-transform hover:scale-[1.02]"
                 >
                   {avatarUrl ? (
                     <img
@@ -317,11 +571,46 @@ export default function Profile() {
                   ) : (
                     <span>{getInitial(profileForm.name)}</span>
                   )}
-
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                     <Camera className="w-6 h-6 text-white" />
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleAvatarClick}
+                  aria-label={labels.changePhoto}
+                  className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-[#2e6b56] hover:bg-[#255746] text-white border-2 border-white dark:border-slate-900 shadow-md flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                </button>
+
+                {avatarMenuOpen && avatarUrl && (
+                  <div className="absolute top-full mt-2 z-50 w-44 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 animate-in fade-in zoom-in-95 duration-150">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarMenuOpen(false);
+                        setAvatarPreviewOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                    >
+                      <Eye className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span>{labels.viewPhoto}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarMenuOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                    >
+                      <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>{labels.changePhoto}</span>
+                    </button>
+                  </div>
+                )}
 
                 <input
                   ref={fileInputRef}
@@ -336,7 +625,7 @@ export default function Profile() {
                 <button
                   type="button"
                   onClick={handleRemovePhoto}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 mb-3 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 mb-3 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{labels.removePhoto}</span>
@@ -430,7 +719,10 @@ export default function Profile() {
                       <Select
                         value={profileForm.department}
                         onValueChange={(val) =>
-                          setProfileForm({ ...profileForm, department: val })
+                          setProfileForm({
+                            ...profileForm,
+                            department: val,
+                          })
                         }
                       >
                         <SelectTrigger className="h-8 max-w-sm rounded-xl text-xs bg-white dark:bg-slate-900">
@@ -470,6 +762,20 @@ export default function Profile() {
           </div>
         </div>
       </motion.div>
+
+      {/* PREVIEW FOTO PROFIL FULL SCREEN */}
+      {avatarPreviewOpen && avatarUrl && (
+        <MediaPreview
+          isOpen={avatarPreviewOpen}
+          fileUrl={avatarUrl}
+          fileName={`${(profileForm.name || "Profile").replace(
+            /\s+/g,
+            "_"
+          )}_Photo.jpg`}
+          fileType="image/jpeg"
+          onClose={() => setAvatarPreviewOpen(false)}
+        />
+      )}
 
       <ChangePasswordModal
         open={isChangePasswordModalOpen}

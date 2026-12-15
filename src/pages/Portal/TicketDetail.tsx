@@ -104,7 +104,8 @@ const portalDetailTranslations = {
     cancelFailed: "Gagal membatalkan tiket",
     cancelLogMsg: "[Konfirmasi User] Ajuan tiket dibatalkan oleh",
     adminControls: "Kontrol Admin / Superadmin",
-    adminDesc: "Ambil (Take) atau ubah status laporan untuk sinkronisasi antrian:",
+    adminDesc:
+      "Ambil (Take) atau ubah status laporan untuk sinkronisasi antrian:",
     finalizedNotice:
       "Tiket ini sudah selesai / ditutup. Tidak ada pilihan keputusan lainnya.",
     statusChangedSuccess: "Status berhasil diubah ke",
@@ -173,7 +174,6 @@ const portalDetailTranslations = {
 export default function PortalTicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-
   const authUser = useAppSelector(
     (state: any) => state.authUser?.user || state.auth?.user
   );
@@ -185,7 +185,6 @@ export default function PortalTicketDetail() {
   const normalizedRole = String(rawRole || "user")
     .toLowerCase()
     .replace(/[\s_-]/g, "");
-
   const isAdminOrSuper = [
     "admin",
     "systemadmin",
@@ -238,7 +237,6 @@ export default function PortalTicketDetail() {
         // Abaikan error polling latar belakang
       }
     };
-
     window.addEventListener("tickets-updated", syncTicket);
     const interval = setInterval(syncTicket, 3500);
     return () => {
@@ -420,6 +418,14 @@ export default function PortalTicketDetail() {
     upperStatus === "CANCELLED" ||
     upperStatus === "CANCELED";
 
+  const hasTakeLogInComments =
+    Array.isArray((ticket as any).comments) &&
+    (ticket as any).comments.some((c: any) =>
+      /\[(?:Konfirmasi|Confirmation|確認)[^\]]*\]\s*(?:Tiket diambil|Ticket taken|チケットを担当)/i.test(
+        String(c?.content || "")
+      )
+    );
+
   const isTicketTaken =
     Boolean(ticket.assigneeId || ticket.takenAt) ||
     Boolean(
@@ -427,7 +433,8 @@ export default function PortalTicketDetail() {
         (ticket.assignee.id ||
           (ticket.assignee.fullName &&
             ticket.assignee.fullName !== "Unassigned"))
-    );
+    ) ||
+    hasTakeLogInComments;
 
   const isOwner =
     String(ticket.requesterId ?? ticket.requester?.id ?? "") ===
@@ -588,6 +595,7 @@ export default function PortalTicketDetail() {
                 <ShieldCheck className="h-4 w-4" />
                 {lang.adminControls}
               </div>
+
               {isTicketFinalized ? (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-3 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
                   <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
@@ -668,9 +676,10 @@ export default function PortalTicketDetail() {
               style={{ color: "#ffffff" }}
               className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center text-sm font-medium transition-colors cursor-pointer"
             >
-              X
+              ✕
             </button>
           </div>
+
           <div className="p-4 sm:p-6 bg-white dark:bg-slate-950">
             <div className="flex items-start gap-3 sm:gap-4 mb-5 sm:mb-6">
               <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center shadow-xs">
@@ -680,6 +689,7 @@ export default function PortalTicketDetail() {
                 {lang.cancelConfirm}
               </DialogDescription>
             </div>
+
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"

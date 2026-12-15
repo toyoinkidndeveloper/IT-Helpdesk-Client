@@ -21,6 +21,19 @@ export function clearAccessToken(): void {
   localStorage.removeItem("refreshToken");
 }
 
+let lastExpiredDispatchAt = 0;
+
+function notifySessionExpired(): void {
+  clearAccessToken();
+  if (typeof window !== "undefined") {
+    const now = Date.now();
+    if (now - lastExpiredDispatchAt > 1500) {
+      lastExpiredDispatchAt = now;
+      window.dispatchEvent(new Event("auth-session-expired"));
+    }
+  }
+}
+
 interface FetchOptions extends RequestInit {
   headers?: Record<string, string>;
 }
@@ -38,11 +51,13 @@ async function asyncRefreshToken(
     });
 
     const responseJson = await response.json();
+
     if (responseJson.status === "success") {
       const accessToken =
         typeof responseJson.data === "string"
           ? responseJson.data
           : responseJson.data?.accessToken;
+
       if (accessToken) {
         putAccessToken(accessToken);
         return { accessToken };
@@ -52,7 +67,7 @@ async function asyncRefreshToken(
     throw new Error(responseJson.message || "Failed to refresh token");
   } catch (error) {
     console.error("Error refreshing token:", error);
-    clearAccessToken();
+    notifySessionExpired();
     throw error;
   }
 }
@@ -71,15 +86,16 @@ export async function fetchWithAuth(
       },
     });
 
-    // Handle 401 Unauthorized: attempt token refresh
     if (response.status === 401) {
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
-        throw new Error("No refresh token available");
+        notifySessionExpired();
+        throw new Error("Session expired. Please log in again.");
       }
 
       const newTokens = await asyncRefreshToken(refreshToken);
       if (!newTokens?.accessToken) {
+        notifySessionExpired();
         throw new Error("Failed to refresh token");
       }
 
@@ -99,8 +115,6 @@ export async function fetchWithAuth(
   }
 }
 
-export const _fetchWithAuth = fetchWithAuth;
-
 export async function uploadWithAuth(
   url: string,
   options: {
@@ -116,14 +130,17 @@ export async function uploadWithAuth(
 
     const doRequest = (token: string | null) => {
       xhr.open(options.method || "POST", url);
+
       if (token) {
         xhr.setRequestHeader("Authorization", `Bearer ${token}`);
       }
+
       if (options.headers) {
         Object.keys(options.headers).forEach((key) => {
           xhr.setRequestHeader(key, options.headers![key]);
         });
       }
+
       if (options.onUploadProgress) {
         xhr.upload.onprogress = options.onUploadProgress;
       }
@@ -133,11 +150,13 @@ export async function uploadWithAuth(
           isRetrying = true;
           const refreshToken = getRefreshToken();
           if (!refreshToken) {
-            return reject(new Error("No refresh token available"));
+            notifySessionExpired();
+            return reject(new Error("Session expired. Please log in again."));
           }
           try {
             const newTokens = await asyncRefreshToken(refreshToken);
             if (!newTokens?.accessToken) {
+              notifySessionExpired();
               return reject(new Error("Failed to refresh token"));
             }
             doRequest(newTokens.accessToken);
@@ -161,4 +180,5 @@ export async function uploadWithAuth(
   });
 }
 
+export const _fetchWithAuth = fetchWithAuth;
 export const _uploadWithAuth = uploadWithAuth;

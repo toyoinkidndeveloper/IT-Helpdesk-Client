@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { AlertCircle, Loader2, Eye, EyeOff } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { motion } from "framer-motion";
@@ -11,6 +16,7 @@ import { useAppDispatch } from "@/hooks/useAppDispatch";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import type { RootState } from "@/store";
 import { asyncSetAuthUser } from "@/store/authUser/action";
+import { clearAccessToken } from "@/services/api/client";
 import { useLanguage } from "@/context/LanguageContext";
 import { notify } from "@/lib/toast";
 import Lottie from "lottie-react";
@@ -55,12 +61,12 @@ const loginTranslations = {
 
 export function LoginPage() {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const { language } = useLanguage();
   const activeLang = typeof language === "string" ? language : "en";
   const currentLangPack =
     loginTranslations[activeLang as "en" | "id" | "ja"] || loginTranslations.en;
 
+  const authUser = useAppSelector((state: RootState) => state.authUser?.user);
   const reduxError = useAppSelector((state: RootState) => state.authUser?.error);
 
   const [username, setUsername] = useState("");
@@ -76,8 +82,11 @@ export function LoginPage() {
     } else {
       document.documentElement.classList.remove("dark");
     }
-    dispatch({ type: "CLEAR_AUTH_ERROR" });
-  }, [dispatch]);
+
+    if (!authUser) {
+      clearAccessToken();
+    }
+  }, [authUser]);
 
   useEffect(() => {
     if (reduxError) {
@@ -92,8 +101,9 @@ export function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoggingIn) return;
+
     setLocalError(null);
-    dispatch({ type: "CLEAR_AUTH_ERROR" });
 
     if (!username.trim() || !password.trim()) {
       notify.error(currentLangPack.errorEmpty);
@@ -102,7 +112,6 @@ export function LoginPage() {
     }
 
     setIsLoggingIn(true);
-
     try {
       const result: any = await dispatch(
         asyncSetAuthUser({
@@ -113,43 +122,11 @@ export function LoginPage() {
 
       if (result?.success && result?.user) {
         const currentTheme = localStorage.getItem("dms-qa-theme") || "light";
-        document.documentElement.classList.toggle("dark", currentTheme === "dark");
-
-        // Deteksi role user agar diarahkan ke halaman yang sesuai
-        const user = result.user;
-        let rawRole = "";
-        if (typeof user.role === "string") {
-          rawRole = user.role;
-        } else if (typeof user.role === "object" && user.role !== null) {
-          rawRole =
-            user.role.name ||
-            user.role.roleName ||
-            user.role.code ||
-            user.role.slug ||
-            "";
-        } else if (typeof user.roleName === "string") {
-          rawRole = user.roleName;
-        } else if (Array.isArray(user.roles) && user.roles.length > 0) {
-          const firstRole = user.roles[0];
-          rawRole =
-            typeof firstRole === "string"
-              ? firstRole
-              : firstRole?.name || firstRole?.role?.name || "";
-        }
-
-        const normalizedRole = rawRole.toLowerCase().replace(/[\s_-]/g, "");
-
-        if (["superadmin", "superadministrator"].includes(normalizedRole)) {
-          navigate("/role-selection", { replace: true });
-        } else if (
-          ["admin", "systemadmin", "administrator", "itadmin"].includes(
-            normalizedRole
-          )
-        ) {
-          navigate("/dashboard", { replace: true });
-        } else {
-          navigate("/portal", { replace: true });
-        }
+        document.documentElement.classList.toggle(
+          "dark",
+          currentTheme === "dark"
+        );
+        // Pengalihan halaman ditangani otomatis satu kali oleh PublicRoute di App.tsx
       } else {
         setIsLoggingIn(false);
       }
@@ -168,7 +145,6 @@ export function LoginPage() {
     <div className="relative min-h-screen w-full flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950 transition-colors duration-300 select-none overflow-hidden">
       {/* BACKGROUND GRID PATTERN, REACTIVE TYPING & DECORATIONS */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        {/* 1. Base Grid & Ambient Glow */}
         <div className="absolute inset-0 opacity-40 dark:opacity-20">
           <div
             className="absolute inset-0"
@@ -182,9 +158,7 @@ export function LoginPage() {
           <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl" />
         </div>
 
-        {/* 3. Floating Tech Texts & Data Beams */}
         <div className="absolute inset-0 opacity-60">
-          {/* Floating Texts */}
           <motion.div
             animate={{ y: [0, -20, 0], opacity: [0, 0.6, 0] }}
             transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
@@ -217,7 +191,6 @@ export function LoginPage() {
             &lt;/&gt;
           </motion.div>
 
-          {/* Data Beams */}
           <motion.div
             animate={{ x: ["-100vw", "100vw"], opacity: [0, 1, 0] }}
             transition={{ duration: 1.2, repeat: Infinity, ease: "linear" }}
@@ -286,22 +259,21 @@ export function LoginPage() {
           className="w-full flex justify-center lg:justify-end"
         >
           <Card className="w-full max-w-md border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl rounded-[32px] p-6 sm:p-10">
-          <CardHeader className="space-y-2 pb-6 p-0 flex flex-col items-center text-center">
-  <div className="mx-auto w-16 h-16 rounded-2xl overflow-hidden bg-[#141b66] flex items-center justify-center shadow-lg shadow-blue-900/25 ring-2 ring-blue-500/20 mb-2">
-    <img
-      src={heloitLogo}
-      alt="HeloIT Logo"
-      className="h-full w-full object-cover scale-[1.62]"
-    />
-  </div>
-  <CardTitle className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-    IT Helpdesk
-  </CardTitle>
-  <CardDescription className="text-sm text-slate-400 dark:text-slate-500 font-medium">
-    {currentLangPack.subtitle}
-  </CardDescription>
-</CardHeader>
-
+            <CardHeader className="space-y-2 pb-6 p-0 flex flex-col items-center text-center">
+              <div className="mx-auto w-16 h-16 rounded-2xl overflow-hidden bg-[#141b66] flex items-center justify-center shadow-lg shadow-blue-900/25 ring-2 ring-blue-500/20 mb-2">
+                <img
+                  src={heloitLogo}
+                  alt="HeloIT Logo"
+                  className="h-full w-full object-cover scale-[1.62]"
+                />
+              </div>
+              <CardTitle className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+                IT Helpdesk
+              </CardTitle>
+              <CardDescription className="text-sm text-slate-400 dark:text-slate-500 font-medium">
+                {currentLangPack.subtitle}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="p-0">
               {localError && (
                 <motion.div

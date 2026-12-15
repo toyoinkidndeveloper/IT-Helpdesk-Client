@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, Variants } from "framer-motion";
+import { motion, type Variants } from "framer-motion";
 import {
   Shield,
   User,
@@ -139,13 +139,19 @@ const roleSelectionTranslations = {
   },
 };
 
+function formatSafeTicketDate(dateStr?: string): string | null {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  return format(d, "dd MMM HH:mm");
+}
+
 export default function RoleSelection() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const user = useAppSelector((state: RootState) => state.authUser.user);
+  const user = useAppSelector((state: RootState) => state.authUser?.user);
   const { language, setLanguage } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-
   const currentLang = (language || "en") as "en" | "id" | "ja";
   const t =
     roleSelectionTranslations[currentLang] || roleSelectionTranslations.en;
@@ -169,7 +175,7 @@ export default function RoleSelection() {
       const allTickets = await getTickets();
       const activeIncoming = (Array.isArray(allTickets) ? allTickets : [])
         .filter((item) => {
-          const st = String(item.status || "")
+          const st = String(item?.status || "")
             .toUpperCase()
             .replace(/_/g, " ");
           return [
@@ -276,6 +282,14 @@ export default function RoleSelection() {
     }
   };
 
+  const displayUsername =
+    typeof user?.username === "string" && user.username.trim()
+      ? user.username
+      : typeof (user as any)?.fullName === "string" &&
+        (user as any).fullName.trim()
+      ? (user as any).fullName
+      : "superadmin";
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
       {/* Top Right Header Bar */}
@@ -377,7 +391,6 @@ export default function RoleSelection() {
                       strokeWidth={2}
                     />
                   </div>
-
                   <div className="pt-7 px-5">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-200/70 dark:border-slate-800">
                       <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -419,6 +432,10 @@ export default function RoleSelection() {
                               ticket.id || ticket.ticketNumber
                             );
                             const isUnread = !readTicketIds.includes(key);
+                            const formattedDate = formatSafeTicketDate(
+                              ticket.createdAt
+                            );
+
                             return (
                               <div
                                 key={key}
@@ -426,7 +443,8 @@ export default function RoleSelection() {
                                 tabIndex={0}
                                 onClick={() => markTicketAsRead(ticket)}
                                 onKeyDown={(e) =>
-                                  e.key === "Enter" && markTicketAsRead(ticket)
+                                  e.key === "Enter" &&
+                                  markTicketAsRead(ticket)
                                 }
                                 className="group flex flex-col items-start py-3 text-left transition-opacity hover:opacity-80 cursor-pointer"
                               >
@@ -448,20 +466,17 @@ export default function RoleSelection() {
                                 <p className="text-[13px] font-bold text-slate-800 dark:text-slate-100 line-clamp-1 mt-1">
                                   {ticket.title}
                                 </p>
-                                <div className="flex w-full items-center justify-between text-[10px] font-medium text-slate-400 dark:text-slate-500 mt-1.5">
+                                <div className="flex w-full items-center justify-between gap-2 text-[10px] font-medium text-slate-400 dark:text-slate-500 mt-1.5">
                                   <span className="truncate">
                                     {t.byRequester}{" "}
                                     {ticket.requester?.fullName ||
                                       ticket.requester?.username ||
                                       "User"}
                                   </span>
-                                  {ticket.createdAt && (
+                                  {formattedDate && (
                                     <span className="inline-flex items-center gap-1 shrink-0">
                                       <Clock className="h-3 w-3" />
-                                      {format(
-                                        new Date(ticket.createdAt),
-                                        "dd MMM HH:mm"
-                                      )}
+                                      {formattedDate}
                                     </span>
                                   )}
                                 </div>
@@ -513,7 +528,7 @@ export default function RoleSelection() {
             </PopoverContent>
           </Popover>
 
-          {/* User Profile Avatar (S) */}
+          {/* User Profile Avatar */}
           <PopoverProfile />
         </div>
       </header>
@@ -524,7 +539,7 @@ export default function RoleSelection() {
           className="absolute inset-0"
           style={{
             backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--primary) 10%, transparent) 1px, transparent 1px),
-            linear-gradient(to bottom, color-mix(in srgb, var(--primary) 10%, transparent) 1px, transparent 1px)`,
+              linear-gradient(to bottom, color-mix(in srgb, var(--primary) 10%, transparent) 1px, transparent 1px)`,
             backgroundSize: "40px 40px",
             maskImage:
               "radial-gradient(ellipse 80% 80% at 50% 50%, #000 20%, transparent 100%)",
@@ -550,7 +565,7 @@ export default function RoleSelection() {
               <Shield className="w-8 h-8 text-primary-foreground" />
             </div>
             <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground mb-3">
-              {t.welcome}, {user?.username || "superadmin"}
+              {t.welcome}, {displayUsername}
             </h1>
             <p className="text-muted-foreground text-lg">{t.subtitle}</p>
           </motion.div>

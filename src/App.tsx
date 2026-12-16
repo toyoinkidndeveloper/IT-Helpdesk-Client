@@ -99,6 +99,7 @@ const getNormalizedRole = (user: any): string => {
         ? firstRole
         : firstRole?.name || firstRole?.role?.name || "";
   }
+
   const normalized = rawRole.toLowerCase().replace(/[\s_-]/g, "");
   if (["superadmin", "superadministrator"].includes(normalized)) {
     return "superadmin";
@@ -114,17 +115,14 @@ const getNormalizedRole = (user: any): string => {
 const AdminNotificationGate = () => {
   const { isAuth, user } = useAuth();
   const location = useLocation();
-
   if (!isAuth || !user) return null;
   if (location.pathname === "/" || location.pathname === "/login") {
     return null;
   }
-
   const role = getNormalizedRole(user);
   if (role !== "admin" && role !== "superadmin") {
     return null;
   }
-
   return <TicketNotificationListener />;
 };
 
@@ -141,6 +139,7 @@ const ProtectedRoute = ({ children }: Props) => {
 const AdminRoute = ({ children }: Props) => {
   const { isAuth, user } = useAuth();
   if (!isAuth || !user) return <Navigate to="/login" replace />;
+
   const r = getNormalizedRole(user);
   if (r !== "admin" && r !== "superadmin") {
     return <Navigate to="/portal" replace />;
@@ -209,7 +208,8 @@ export default function App() {
   useEffect(() => {
     if (!didInitRef.current) {
       didInitRef.current = true;
-      if (getAccessToken()) {
+      const isLoginPath = window.location.pathname === "/login";
+      if (getAccessToken() && !isLoginPath) {
         dispatch(initAuthUserFromToken() as any);
       }
     }

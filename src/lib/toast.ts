@@ -7,7 +7,7 @@ export default toast;
 
 type Lang = "en" | "id" | "ja";
 
-function getActiveLanguage(): Lang {
+export function getActiveLanguage(): Lang {
   try {
     const saved = localStorage.getItem("dms-qa-language");
     if (saved === "en" || saved === "id" || saved === "ja") {
@@ -68,7 +68,11 @@ const commonMessageMap: Array<{
     },
   },
   {
-    patterns: [/^login\s*(gagal|failed)\.?$/i, /^authentication failed\.?$/i],
+    patterns: [
+      /^login\s*(gagal|failed)\.?$/i,
+      /^authentication failed\.?$/i,
+      /^autentikasi gagal\.?$/i,
+    ],
     translations: {
       en: "Login failed",
       id: "Login gagal",
@@ -76,7 +80,47 @@ const commonMessageMap: Array<{
     },
   },
   {
-    patterns: [/^logout\s*(gagal|failed)\.?$/i],
+    patterns: [
+      /^username\s*(atau|\/|or)\s*(password|kata sandi)\s*salah\.?$/i,
+      /^invalid\s*(username\s*or\s*)?password\.?$/i,
+      /^invalid credentials\.?$/i,
+      /^kredensial tidak valid\.?$/i,
+      /^(password|kata sandi)\s*salah\.?$/i,
+      /^wrong password\.?$/i,
+    ],
+    translations: {
+      en: "Invalid username or password",
+      id: "Username atau kata sandi salah",
+      ja: "ユーザー名またはパスワードが正しくありません",
+    },
+  },
+  {
+    patterns: [
+      /^(user|pengguna|akun)\s*tidak ditemukan\.?$/i,
+      /^(user|account)\s*not found\.?$/i,
+    ],
+    translations: {
+      en: "User account not found",
+      id: "Akun pengguna tidak ditemukan",
+      ja: "ユーザーが見つかりません",
+    },
+  },
+  {
+    patterns: [
+      /^akun\s*(tidak aktif|dinonaktifkan)\.?$/i,
+      /^account\s*(is\s*)?(inactive|disabled)\.?$/i,
+    ],
+    translations: {
+      en: "Account is inactive",
+      id: "Akun tidak aktif",
+      ja: "アカウントが無効になっています",
+    },
+  },
+  {
+    patterns: [
+      /^logout\s*(gagal|failed)\.?$/i,
+      /^gagal keluar akun\.?$/i,
+    ],
     translations: {
       en: "Logout failed",
       id: "Gagal keluar akun",
@@ -84,7 +128,10 @@ const commonMessageMap: Array<{
     },
   },
   {
-    patterns: [/^password berhasil diubah/i, /^password changed/i],
+    patterns: [
+      /^(password|kata sandi)\s*berhasil diubah/i,
+      /^password changed/i,
+    ],
     translations: {
       en: "Password changed successfully. Please log in again.",
       id: "Kata sandi berhasil diubah. Silakan masuk kembali.",
@@ -92,18 +139,150 @@ const commonMessageMap: Array<{
     },
   },
   {
-    patterns: [/^change password failed\.?$/i, /^gagal mengubah password\.?$/i],
+    patterns: [
+      /^(password|kata sandi)\s*(lama|saat ini)\s*salah\.?$/i,
+      /^(old|current)\s*password\s*(is\s*)?incorrect\.?$/i,
+    ],
+    translations: {
+      en: "Current password is incorrect",
+      id: "Kata sandi saat ini salah",
+      ja: "現在のパスワードが正しくありません",
+    },
+  },
+  {
+    patterns: [
+      /^change password failed\.?$/i,
+      /^gagal mengubah\s*(password|kata sandi)\.?$/i,
+    ],
     translations: {
       en: "Failed to change password",
       id: "Gagal mengubah kata sandi",
       ja: "パスワードの変更に失敗しました",
     },
   },
+  {
+    patterns: [
+      /^terjadi kesalahan pada server\.?$/i,
+      /^(internal\s*)?server error\.?$/i,
+      /^kesalahan (pada )?server\.?$/i,
+      /^http\s*50[0-4]\b/i,
+    ],
+    translations: {
+      en: "Server error occurred",
+      id: "Terjadi kesalahan pada server",
+      ja: "サーバーエラーが発生しました",
+    },
+  },
+  {
+    patterns: [
+      /^session expired/i,
+      /^sesi (telah )?berakhir/i,
+      /^token expired/i,
+      /^token kedaluwarsa/i,
+    ],
+    translations: {
+      en: "Session expired. Please log in again.",
+      id: "Sesi telah berakhir. Silakan masuk kembali.",
+      ja: "セッションの有効期限が切れました。再度ログインしてください。",
+    },
+  },
+  {
+    patterns: [
+      /^failed to refresh token\.?$/i,
+      /^gagal memperbarui token\.?$/i,
+      /^invalid token\.?$/i,
+      /^token tidak valid\.?$/i,
+    ],
+    translations: {
+      en: "Invalid or expired session token",
+      id: "Token sesi tidak valid atau kedaluwarsa",
+      ja: "セッショントークンが無効または期限切れです",
+    },
+  },
+  {
+    patterns: [
+      /^network error\.?$/i,
+      /^failed to fetch\.?$/i,
+      /^kesalahan jaringan\.?$/i,
+      /^network request failed\.?$/i,
+      /^koneksi (ke server )?gagal\.?$/i,
+    ],
+    translations: {
+      en: "Network error. Unable to connect to server.",
+      id: "Kesalahan jaringan. Tidak dapat terhubung ke server.",
+      ja: "ネットワークエラーが発生しました。サーバーに接続できません。",
+    },
+  },
+  {
+    patterns: [
+      /^unauthorized\.?$/i,
+      /^forbidden\.?$/i,
+      /^access denied\.?$/i,
+      /^akses ditolak\.?$/i,
+      /^tidak memiliki akses\.?$/i,
+      /^http\s*40[13]\b/i,
+    ],
+    translations: {
+      en: "Access denied. You do not have permission.",
+      id: "Akses ditolak. Anda tidak memiliki izin.",
+      ja: "アクセスが拒否されました。権限がありません。",
+    },
+  },
+  {
+    patterns: [
+      /^data tidak ditemukan\.?$/i,
+      /^not found\.?$/i,
+      /^http\s*404\b/i,
+    ],
+    translations: {
+      en: "Data not found",
+      id: "Data tidak ditemukan",
+      ja: "データが見つかりません",
+    },
+  },
+  {
+    patterns: [
+      /^validation failed\.?$/i,
+      /^validasi gagal\.?$/i,
+      /^data tidak valid\.?$/i,
+      /^invalid input\.?$/i,
+      /^bad request\.?$/i,
+      /^http\s*400\b/i,
+    ],
+    translations: {
+      en: "Invalid input data",
+      id: "Data yang dimasukkan tidak valid",
+      ja: "入力データが無効です",
+    },
+  },
+  {
+    patterns: [
+      /^(username|email)\s*(sudah digunakan|already exists|already in use)\.?$/i,
+    ],
+    translations: {
+      en: "Username or email is already in use",
+      id: "Username atau email sudah digunakan",
+      ja: "ユーザー名またはメールアドレスは既に使用されています",
+    },
+  },
+  {
+    patterns: [
+      /^too many (requests|attempts)\.?$/i,
+      /^terlalu banyak percobaan\.?$/i,
+    ],
+    translations: {
+      en: "Too many attempts. Please try again later.",
+      id: "Terlalu banyak percobaan. Silakan coba lagi nanti.",
+      ja: "試行回数が多すぎます。しばらくしてからもう一度お試しください。",
+    },
+  },
 ];
 
 export function translateToastText(raw?: string): string {
   if (!raw) return "";
-  const trimmed = raw.trim();
+  const trimmed = String(raw).trim();
+  if (!trimmed) return "";
+
   const lang = getActiveLanguage();
   for (const entry of commonMessageMap) {
     if (entry.patterns.some((rx) => rx.test(trimmed))) {
@@ -226,7 +405,7 @@ function renderPillToast(
             className:
               "ml-1 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold text-[#0b4a68] dark:text-[#e0f2fe] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0",
           },
-          "X"
+          "x"
         )
       ),
     {

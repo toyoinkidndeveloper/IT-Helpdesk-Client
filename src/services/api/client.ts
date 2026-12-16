@@ -1,4 +1,9 @@
-export const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+import { translateToastText } from "@/lib/toast";
+
+export const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(
+  /\/+$/,
+  ""
+);
 
 export function putAccessToken(token: string): void {
   localStorage.setItem("accessToken", token);
@@ -64,7 +69,9 @@ async function asyncRefreshToken(
       }
     }
 
-    throw new Error(responseJson.message || "Failed to refresh token");
+    throw new Error(
+      translateToastText(responseJson.message || "Failed to refresh token")
+    );
   } catch (error) {
     console.error("Error refreshing token:", error);
     notifySessionExpired();
@@ -90,13 +97,15 @@ export async function fetchWithAuth(
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
         notifySessionExpired();
-        throw new Error("Session expired. Please log in again.");
+        throw new Error(
+          translateToastText("Session expired. Please log in again.")
+        );
       }
 
       const newTokens = await asyncRefreshToken(refreshToken);
       if (!newTokens?.accessToken) {
         notifySessionExpired();
-        throw new Error("Failed to refresh token");
+        throw new Error(translateToastText("Failed to refresh token"));
       }
 
       return fetch(url, {
@@ -114,6 +123,8 @@ export async function fetchWithAuth(
     throw error;
   }
 }
+
+export const _fetchWithAuth = fetchWithAuth;
 
 export async function uploadWithAuth(
   url: string,
@@ -151,13 +162,20 @@ export async function uploadWithAuth(
           const refreshToken = getRefreshToken();
           if (!refreshToken) {
             notifySessionExpired();
-            return reject(new Error("Session expired. Please log in again."));
+            return reject(
+              new Error(
+                translateToastText("Session expired. Please log in again.")
+              )
+            );
           }
+
           try {
             const newTokens = await asyncRefreshToken(refreshToken);
             if (!newTokens?.accessToken) {
               notifySessionExpired();
-              return reject(new Error("Failed to refresh token"));
+              return reject(
+                new Error(translateToastText("Failed to refresh token"))
+              );
             }
             doRequest(newTokens.accessToken);
           } catch (error) {
@@ -172,13 +190,11 @@ export async function uploadWithAuth(
         }
       };
 
-      xhr.onerror = () => reject(new Error("Network Error"));
+      xhr.onerror = () =>
+        reject(new Error(translateToastText("Network Error")));
       xhr.send(options.body);
     };
 
     doRequest(getAccessToken());
   });
 }
-
-export const _fetchWithAuth = fetchWithAuth;
-export const _uploadWithAuth = uploadWithAuth;

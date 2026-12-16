@@ -18,7 +18,7 @@ import type { RootState } from "@/store";
 import { asyncSetAuthUser } from "@/store/authUser/action";
 import { clearAccessToken } from "@/services/api/client";
 import { useLanguage } from "@/context/LanguageContext";
-import { notify } from "@/lib/toast";
+import { notify, translateToastText } from "@/lib/toast";
 import Lottie from "lottie-react";
 import robotHelloAnimation from "@/assets/lottie/Cute Bot Say Users Hello.json";
 import heloitLogo from "@/assets/heloit-logo.png";
@@ -64,7 +64,8 @@ export function LoginPage() {
   const { language } = useLanguage();
   const activeLang = typeof language === "string" ? language : "en";
   const currentLangPack =
-    loginTranslations[activeLang as "en" | "id" | "ja"] || loginTranslations.en;
+    loginTranslations[activeLang as "en" | "id" | "ja"] ||
+    loginTranslations.en;
 
   const authUser = useAppSelector((state: RootState) => state.authUser?.user);
   const reduxError = useAppSelector((state: RootState) => state.authUser?.error);
@@ -86,15 +87,16 @@ export function LoginPage() {
     if (!authUser) {
       clearAccessToken();
     }
-  }, [authUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (reduxError) {
-      const errorMessage =
+      const rawError =
         typeof reduxError === "object" && reduxError !== null
           ? (reduxError as any).message || JSON.stringify(reduxError)
           : String(reduxError);
-      setLocalError(errorMessage);
+      setLocalError(translateToastText(rawError));
       setIsLoggingIn(false);
     }
   }, [reduxError]);
@@ -102,7 +104,6 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isLoggingIn) return;
-
     setLocalError(null);
 
     if (!username.trim() || !password.trim()) {
@@ -128,6 +129,9 @@ export function LoginPage() {
         );
         // Pengalihan halaman ditangani otomatis satu kali oleh PublicRoute di App.tsx
       } else {
+        if (result?.message) {
+          setLocalError(translateToastText(result.message));
+        }
         setIsLoggingIn(false);
       }
     } catch (err: any) {
@@ -136,14 +140,14 @@ export function LoginPage() {
         err && typeof err === "object"
           ? err.message || "Authentication failed"
           : String(err);
-      setLocalError(msg);
+      setLocalError(translateToastText(msg));
       setIsLoggingIn(false);
     }
   };
 
   return (
     <div className="relative min-h-screen w-full flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950 transition-colors duration-300 select-none overflow-hidden">
-      {/* BACKGROUND GRID PATTERN, REACTIVE TYPING & DECORATIONS */}
+      {/* BACKGROUND GRID PATTERN & DECORATIONS */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
         <div className="absolute inset-0 opacity-40 dark:opacity-20">
           <div
@@ -154,18 +158,23 @@ export function LoginPage() {
               backgroundSize: "45px 45px",
             }}
           />
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl" />
+          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-400/10 rounded-full blur-2xl" />
+          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-400/10 rounded-full blur-2xl" />
         </div>
 
         <div className="absolute inset-0 opacity-60">
           <motion.div
             animate={{ y: [0, -20, 0], opacity: [0, 0.6, 0] }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+            transition={{
+              duration: 2,
+              repeat: Infinity,
+              ease: "easeInOut",
+            }}
             className="absolute top-[10%] left-[20%] text-xs font-mono text-blue-500 font-bold"
           >
             0101
           </motion.div>
+
           <motion.div
             animate={{ y: [0, 20, 0], opacity: [0, 0.7, 0] }}
             transition={{
@@ -178,6 +187,7 @@ export function LoginPage() {
           >
             IT-SYS
           </motion.div>
+
           <motion.div
             animate={{ y: [0, 30, 0], opacity: [0, 0.5, 0] }}
             transition={{
@@ -193,58 +203,30 @@ export function LoginPage() {
 
           <motion.div
             animate={{ x: ["-100vw", "100vw"], opacity: [0, 1, 0] }}
-            transition={{ duration: 1.2, repeat: Infinity, ease: "linear" }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
             className="absolute top-[15%] left-0 w-48 h-[1px] bg-gradient-to-r from-transparent via-blue-500 to-transparent"
           />
-          <motion.div
-            animate={{ x: ["100vw", "-100vw"], opacity: [0, 1, 0] }}
-            transition={{
-              duration: 1.5,
-              repeat: Infinity,
-              delay: 0.5,
-              ease: "linear",
-            }}
-            className="absolute top-[25%] left-0 w-64 h-[2px] bg-gradient-to-r from-transparent via-indigo-400 to-transparent"
-          />
-          <motion.div
-            animate={{ x: ["-100vw", "100vw"], opacity: [0, 1, 0] }}
-            transition={{
-              duration: 0.9,
-              repeat: Infinity,
-              delay: 0.2,
-              ease: "linear",
-            }}
-            className="absolute top-[45%] left-0 w-32 h-[1px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent"
-          />
+
           <motion.div
             animate={{ x: ["100vw", "-100vw"], opacity: [0, 1, 0] }}
             transition={{
               duration: 1.8,
               repeat: Infinity,
-              delay: 0.7,
+              delay: 0.5,
               ease: "linear",
             }}
             className="absolute bottom-[35%] left-0 w-56 h-[2px] bg-gradient-to-r from-transparent via-blue-400 to-transparent"
           />
+
           <motion.div
             animate={{ x: ["-100vw", "100vw"], opacity: [0, 1, 0] }}
             transition={{
-              duration: 1.1,
+              duration: 1.5,
               repeat: Infinity,
-              delay: 0.1,
+              delay: 0.2,
               ease: "linear",
             }}
-            className="absolute bottom-[20%] left-0 w-40 h-[1px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent"
-          />
-          <motion.div
-            animate={{ x: ["100vw", "-100vw"], opacity: [0, 1, 0] }}
-            transition={{
-              duration: 1.4,
-              repeat: Infinity,
-              delay: 0.8,
-              ease: "linear",
-            }}
-            className="absolute bottom-[10%] left-0 w-72 h-[1px] bg-gradient-to-r from-transparent via-indigo-500 to-transparent"
+            className="absolute bottom-[15%] left-0 w-40 h-[1px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent"
           />
         </div>
       </div>
@@ -253,12 +235,12 @@ export function LoginPage() {
       <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-12 items-center justify-center">
         {/* LEFT COLUMN: LOGIN CARD */}
         <motion.div
-          initial={{ opacity: 0, x: -30 }}
+          initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           className="w-full flex justify-center lg:justify-end"
         >
-          <Card className="w-full max-w-md border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl rounded-[32px] p-6 sm:p-10">
+          <Card className="w-full max-w-md border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl rounded-[32px] p-6 sm:p-10">
             <CardHeader className="space-y-2 pb-6 p-0 flex flex-col items-center text-center">
               <div className="mx-auto w-16 h-16 rounded-2xl overflow-hidden bg-[#141b66] flex items-center justify-center shadow-lg shadow-blue-900/25 ring-2 ring-blue-500/20 mb-2">
                 <img
@@ -274,10 +256,11 @@ export function LoginPage() {
                 {currentLangPack.subtitle}
               </CardDescription>
             </CardHeader>
+
             <CardContent className="p-0">
               {localError && (
                 <motion.div
-                  initial={{ opacity: 0, y: 4 }}
+                  initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="mb-4"
                 >
@@ -349,8 +332,8 @@ export function LoginPage() {
                 <div className="pt-2">
                   <Button
                     type="submit"
-                    className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-sm flex items-center justify-center cursor-pointer transition-all shadow-lg shadow-blue-500/10 active:scale-[0.99]"
                     disabled={isLoggingIn}
+                    className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-sm flex items-center justify-center cursor-pointer transition-all shadow-lg shadow-blue-500/10 active:scale-[0.99]"
                   >
                     {isLoggingIn ? (
                       <span className="flex items-center gap-2">
@@ -369,9 +352,9 @@ export function LoginPage() {
 
         {/* KOLOM KANAN: MASKOT ROBOT LUCI */}
         <motion.div
-          initial={{ opacity: 0, x: 30, scale: 0.95 }}
+          initial={{ opacity: 0, x: 20, scale: 0.97 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
-          transition={{ duration: 0.7, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
           className="w-full hidden lg:flex flex-col items-center justify-center relative min-h-[400px]"
         >
           <div className="w-full max-w-lg lg:max-w-xl xl:max-w-2xl flex justify-center items-center relative z-10">

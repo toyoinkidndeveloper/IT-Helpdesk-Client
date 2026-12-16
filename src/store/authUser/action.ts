@@ -10,7 +10,7 @@ import type {
   SetAuthUserAction,
   UnsetAuthUserAction,
 } from "./types";
-import { notify } from "@/lib/toast";
+import { notify, translateToastText } from "@/lib/toast";
 
 export const ActionType = {
   SET_AUTH_USER: "SET_AUTH_USER",
@@ -112,27 +112,34 @@ export function asyncSetAuthUser({
     const t = authToastText[getLang()];
     try {
       const result = await login(username, password);
-
       if (result.status === "success" && result.data) {
-        const profileData = await getUserProfile().catch(() => null);
-        const finalUser = (profileData || result.data) as unknown as AuthUser;
+        const hasBasicUser = Boolean(
+          (result.data as any).id ||
+            (result.data as any).username ||
+            (result.data as any).role
+        );
+        const finalUser = (
+          hasBasicUser
+            ? result.data
+            : (await getUserProfile().catch(() => null)) || result.data
+        ) as unknown as AuthUser;
 
         notify.success(t.loginSuccess);
         dispatch(setAuthUserActionCreator(finalUser));
-        return { success: true, user: finalUser };
+        return { success: true, user: finalUser, message: t.loginSuccess };
       } else {
-        clearAccessToken();
-        notify.error(result.message || t.loginFailed);
+        const msg = translateToastText(result.message || t.loginFailed);
+        notify.error(msg);
         dispatch(unsetAuthUserActionCreator());
-        return { success: false, user: null };
+        return { success: false, user: null, message: msg };
       }
     } catch (error) {
-      clearAccessToken();
-      const errorMessage =
+      const rawMsg =
         error instanceof Error ? error.message : t.loginFailed;
-      notify.error(errorMessage);
+      const msg = translateToastText(rawMsg);
+      notify.error(msg);
       dispatch(unsetAuthUserActionCreator());
-      return { success: false, user: null };
+      return { success: false, user: null, message: msg };
     }
   };
 }
@@ -166,7 +173,6 @@ export function asyncChangePassword({
     const t = authToastText[getLang()];
     try {
       const result = await changePassword(oldPassword, newPassword);
-
       if (result.status === "success") {
         notify.success(t.passwordChanged);
         setTimeout(() => {
@@ -176,10 +182,12 @@ export function asyncChangePassword({
       } else {
         if (result.data?.errors && result.data.errors.length > 0) {
           result.data.errors.forEach((error) => {
-            notify.error(error);
+            notify.error(translateToastText(error));
           });
         } else {
-          notify.error(result.message || t.passwordChangeFailed);
+          notify.error(
+            translateToastText(result.message || t.passwordChangeFailed)
+          );
         }
       }
     } catch (error) {
